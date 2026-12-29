@@ -2,10 +2,12 @@ import {
   AmbientLight, BufferGeometry, Color, DirectionalLight, HemisphereLight, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, Vector3, WebGLRenderer, type Material,
 } from 'three';
+import { TABLE_WOOD } from '../../../shared/wood';
 import { gateIndex } from '../core/reach';
 import { EMPTY, type AntTrip, type GameState, type Level } from '../core/types';
 import { BOARD, createLayout, fitCamera, VISIBLE_BOXES, type Layout } from './layout';
-import { antGeometry, antMaterial, BoxModel, boxGeometry, cubeGeometry, glyphMaterial, hillModel, relativeLuminance, sugarMaterial } from './models';
+import { antGeometry, antMaterial, BoxModel, crateParts, cubeGeometry, glyphMaterial, hillModel, relativeLuminance, sugarMaterial } from './models';
+import { Garden } from './garden';
 
 const MAX_ANTS = 80;
 const RELEASE_GAP = 0.04;
@@ -59,13 +61,14 @@ export class Stage {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(32, 1, 0.5, 120);
   private readonly sun = new DirectionalLight('#fff3dc', 2.6);
-  private readonly boxShape = boxGeometry();
+  private readonly crate = crateParts();
   private readonly time = { value: 0 };
   private readonly cubes: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   private readonly antMesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   private readonly cargo: InstancedMesh<BufferGeometry, MeshStandardMaterial>;
   private readonly glyphs: InstancedMesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly hill = hillModel();
+  private readonly garden = new Garden(TABLE_WOOD);
   private readonly slotPads: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
   private readonly cell: number;
   private readonly colors: Color[];
@@ -89,15 +92,13 @@ export class Stage {
 
     this.cell = BOARD / (Math.max(level.w, level.h) + 2);
     this.colors = level.palette.map((c) => new Color(c));
-    this.scene.background = new Color('#f6e7cf');
+    this.scene.background = new Color('#4f6f3c');
 
-    const floor = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: '#f0dcbc', roughness: 1 }));
-    floor.receiveShadow = true;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.03;
-    this.scene.add(floor, this.hill, this.sun, this.sun.target, new AmbientLight('#ffffff', 0.7), new HemisphereLight('#ffffff', '#e2c79c', 1.1));
+    this.scene.add(this.garden.group, this.hill, this.sun, this.sun.target, new AmbientLight('#ffffff', 0.7), new HemisphereLight('#ffffff', '#b9c795', 1.1));
 
     const count = level.cells.length;
     this.cubes = new InstancedMesh(cubeGeometry(), sugarMaterial(), count);
@@ -156,7 +157,7 @@ export class Stage {
   setSlotCount(count: number): void {
     this.slotCount = count;
     while (this.slotPads.length < count) {
-      const pad = new Mesh(this.boxShape, new MeshStandardMaterial({ color: '#d9bd90', roughness: 1 }));
+      const pad = new Mesh(this.crate.crate, new MeshStandardMaterial({ color: '#7d5a37', roughness: 1 }));
       pad.receiveShadow = true;
       this.slotPads.push(pad);
       this.scene.add(pad);
@@ -206,6 +207,10 @@ export class Stage {
       material.dispose();
     });
     for (const mesh of [this.cubes, this.glyphs, this.antMesh, this.cargo]) mesh.dispose();
+    this.garden.dispose();
+    this.crate.wood.map!.dispose();
+    this.crate.wood.dispose();
+    this.crate.lid.dispose();
     this.sun.dispose();
     this.renderer.dispose();
     // Browsers allow only a few live 3D contexts, and each level makes one.
@@ -214,7 +219,7 @@ export class Stage {
   }
 
   private addBox(id: number, color: number, count: number, place: BoxView['place'], slot: number): void {
-    const model = new BoxModel(this.boxShape, this.level.palette[color]!, color);
+    const model = new BoxModel(this.crate, this.level.palette[color]!, color);
     model.setCount(count, this.options.symbols);
     this.scene.add(model.group);
     this.boxes.set(id, { id, model, place, slot, inside: count, trips: [], cooldown: 0, target: new Vector3() });
@@ -409,6 +414,7 @@ export class Stage {
     this.renderer.setSize(width, height);
     this.layout = createLayout(width > height);
     this.hill.position.copy(this.layout.hill);
+    this.garden.arrange(this.layout);
     fitCamera(this.camera, this.layout, width, height, 72);
     this.fitSun();
     this.setSlotCount(this.slotCount);

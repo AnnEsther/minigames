@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countColors, generateLevel, replayWins } from '../src/games/sugar-trail/core/generator';
-import { createRng, randomInt } from '../src/games/sugar-trail/core/rng';
+import { createRng, randomInt } from '../src/shared/rng';
 import { EMPTY, QUEUE_COUNT, type Picture } from '../src/games/sugar-trail/core/types';
 
 function randomPicture(seed: number): Picture {

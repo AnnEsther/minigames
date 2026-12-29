@@ -1,5 +1,5 @@
 import { findReach } from './reach';
-import { createRng, randomInt, shuffle, type Rng } from './rng';
+import { createRng, randomInt, shuffle, type Rng } from '../../../shared/rng';
 import { canDispatch, createGame, dispatch } from './rules';
 import { EMPTY, QUEUE_COUNT, SLOT_COUNT, type Box, type GameState, type Level, type Picture } from './types';
 

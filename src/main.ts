@@ -1,9 +1,12 @@
+import '@fontsource/averia-serif-libre/latin-400.css';
+import '@fontsource/averia-serif-libre/latin-700.css';
 import './shell/shell.css';
 import { games, type GameEntry } from './games/registry';
 import { button, element } from './shared/dom';
 import type { RunningGame } from './shared/game';
 import { settings } from './shared/settings';
 import { openStorage } from './shared/storage';
+import { installMeadow } from './shell/meadow';
 import { openSettings } from './shell/settings-dialog';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -78,4 +81,9 @@ function showProblem(): void {
 
 document.addEventListener('visibilitychange', () => (document.hidden ? running?.game.pause() : running?.game.resume()));
 window.addEventListener('hashchange', () => void route());
-void settings.load().then(route);
+// Box numbers are painted once, so their font has to be ready first. A missing font must not stop the app.
+const font = document.fonts.load('700 16px "Averia Serif Libre"').catch(() => []);
+void Promise.all([settings.load(), font]).then(() => {
+  installMeadow();
+  return route();
+});

@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DARK_WOOD, drawWood, type WoodStyle } from '../../../shared/wood';
 import { drawGlyph, GLYPH_COUNT } from './glyphs';
 
 /** Fine random grain that makes the cubes look like pressed sugar. */
@@ -93,25 +94,38 @@ export const relativeLuminance = (hex: string): number => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-/** A box of ants with its count printed on the lid. */
+export function woodMaterial(style: WoodStyle): MeshStandardMaterial {
+  const map = new CanvasTexture(drawWood(1024, style));
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  return new MeshStandardMaterial({ map, roughness: 0.9 });
+}
+
+/** The parts every ant box shares: a wooden crate and the colored lid set into it. */
+export const crateParts = () => ({ crate: boxGeometry(), lid: new RoundedBoxGeometry(1.38, 0.2, 1.03, 2, 0.08).translate(0, 0.78, 0), wood: woodMaterial(DARK_WOOD) });
+export type CrateParts = ReturnType<typeof crateParts>;
+
+/** A wooden crate of ants with its count printed on the colored lid. */
 export class BoxModel {
   readonly group = new Group();
   private readonly canvas = document.createElement('canvas');
   private readonly texture: CanvasTexture;
   private readonly label: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private readonly paint: MeshStandardMaterial;
   private shown = '';
 
-  constructor(geometry: BufferGeometry, private readonly color: string, private readonly glyph: number) {
+  constructor(parts: CrateParts, private readonly color: string, private readonly glyph: number) {
     this.canvas.width = this.canvas.height = 128;
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 4;
-    const body = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: 0.55 }));
+    this.paint = new MeshStandardMaterial({ color, roughness: 0.55 });
+    const body = new Mesh(parts.crate, parts.wood);
     body.castShadow = true;
-    this.label = new Mesh(new PlaneGeometry(1.15, 1.15), new MeshBasicMaterial({ map: this.texture, transparent: true }));
+    this.label = new Mesh(new PlaneGeometry(1.05, 1.05), new MeshBasicMaterial({ map: this.texture, transparent: true }));
     this.label.rotation.x = -Math.PI / 2;
-    this.label.position.y = 0.81;
-    this.group.add(body, this.label);
+    this.label.position.y = 0.89;
+    this.group.add(body, new Mesh(parts.lid, this.paint), this.label);
   }
 
   setCount(count: number, symbols: boolean): void {
@@ -121,7 +135,7 @@ export class BoxModel {
     const c = this.canvas.getContext('2d')!;
     c.clearRect(0, 0, 128, 128);
     c.fillStyle = c.strokeStyle = relativeLuminance(this.color) > 0.3 ? '#2b1c12' : '#ffffff';
-    c.font = '800 ' + (symbols ? 60 : 76) + 'px ui-rounded, "Segoe UI", system-ui, sans-serif';
+    c.font = '800 ' + (symbols ? 60 : 76) + 'px "Averia Serif Libre", Georgia, serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(String(count), 64, symbols ? 42 : 70);
@@ -131,7 +145,7 @@ export class BoxModel {
 
   dispose(): void {
     this.group.removeFromParent();
-    (this.group.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.dispose();
+    this.paint.dispose();
     this.label.geometry.dispose();
     this.label.material.dispose();
     this.texture.dispose();

@@ -9,6 +9,7 @@
     "preview": "vite preview --port 5195 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "art": "node scripts/build-art.mjs",
     "levels": "node scripts/build-levels.mjs"
   },
   "dependencies": {
@@ -16,6 +17,7 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@fontsource/averia-serif-libre": "^6.0.0",
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
