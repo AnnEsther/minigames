@@ -26,6 +26,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The physics engine for the jigsaw is a single large file.
+        maximumFileSizeToCacheInBytes: 5_000_000,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Serve the very first visit from the offline copy too, as soon as it is stored.
         clientsClaim: true,

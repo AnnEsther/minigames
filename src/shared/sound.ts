@@ -61,5 +61,17 @@ export const sound = {
     for (let i = 0; i < Math.min(26, count); i++) noise(3500 + Math.random() * 4000, Math.random() * 0.45, 0.025, 0.22);
   },
   wax: () => noise(500, 0, 0.12, 0.5),
+  place: () => {
+    noise(900, 0, 0.05, 0.5);
+    tone(130, 0, 0.06, 0.1, 'sine', 90);
+  },
+  /** Two pieces click together, with a little tune that climbs as more joins follow. */
+  lock(step: number) {
+    noise(3200, 0, 0.03, 0.6);
+    const scale = [523, 587, 659, 784, 880];
+    const note = (i: number): number => scale[i % 5]! * 2 ** (Math.floor(i / 5) % 2);
+    tone(note(step), 0.03, 0.22, 0.12, 'triangle');
+    tone(note(step + 2), 0.12, 0.32, 0.12, 'triangle');
+  },
   peel: () => noise(1800, 0, 0.9, 0.3),
 };

@@ -21,4 +21,10 @@ export const games: GameEntry[] = [
     tagline: 'Pick up tiny gems with a pen and press them onto a printed picture',
     load: async () => (await import('./crystal-pictures')).game,
   },
+  {
+    id: 'jigsaw',
+    title: 'Jigsaw Table',
+    tagline: 'Dig pieces out of the pile and put the picture together',
+    load: async () => (await import('./jigsaw')).game,
+  },
 ];

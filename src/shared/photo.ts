@@ -29,28 +29,28 @@ export class PhotoProblem extends Error {}
 /** Long side of the working copy. Plenty for the finest grid, and light enough for a phone. */
 const WORKING = 768;
 
-async function readPicture(file: File): Promise<ImageData> {
+async function readPicture(file: File, longest: number): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const width = image.naturalWidth || WORKING, height = image.naturalHeight || WORKING;
-    const scale = Math.min(1, WORKING / Math.max(width, height));
+    const width = image.naturalWidth || longest, height = image.naturalHeight || longest;
+    const scale = Math.min(1, longest / Math.max(width, height));
     const canvas = element('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
     c.imageSmoothingQuality = 'high';
     c.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return c.getImageData(0, 0, canvas.width, canvas.height);
+    return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-/** Lets the player pick a picture. Must be called from a click. */
-export function choosePicture(host: HTMLElement, maker: PhotoMaker): void {
+/** Lets the player pick a picture, scaled down to `longest` pixels. Must be called from a click. */
+export function pickPicture(host: HTMLElement, longest: number, use: (picture: HTMLCanvasElement, name: string) => void): void {
   const input = element('input');
   input.type = 'file';
   input.accept = 'image/*';
@@ -62,12 +62,12 @@ export function choosePicture(host: HTMLElement, maker: PhotoMaker): void {
     const file = input.files?.[0];
     input.remove();
     if (!file) return;
-    const source = await readPicture(file).catch(() => null);
+    const source = await readPicture(file, longest).catch(() => null);
     if (!host.isConnected) return;
-    if (source) setUp(host, maker, source, file.name.replace(/\.[^.]*$/, '').slice(0, 40));
+    if (source) use(source, file.name.replace(/\.[^.]*$/, '').slice(0, 40) || 'My picture');
     else {
       const dialog = element('dialog', 'dialog');
-      const again = button('Choose another', () => { dialog.close(); choosePicture(host, maker); }, 'button primary');
+      const again = button('Choose another', () => { dialog.close(); pickPicture(host, longest, use); }, 'button primary');
       const actions = element('div', 'actions');
       actions.append(again, button('Cancel', () => dialog.close()));
       dialog.append(element('h2', '', "That picture didn't open"), element('p', '', 'This browser can\'t read that type of file. A JPG or PNG will work.'), actions);
@@ -77,13 +77,16 @@ export function choosePicture(host: HTMLElement, maker: PhotoMaker): void {
   input.click();
 }
 
-function show(host: HTMLElement, dialog: HTMLDialogElement): void {
+const choosePicture = (host: HTMLElement, maker: PhotoMaker): void => pickPicture(host, WORKING, (canvas, name) =>
+  setUp(host, maker, canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height), name));
+
+export function show(host: HTMLElement, dialog: HTMLDialogElement): void {
   dialog.addEventListener('close', () => dialog.remove());
   host.append(dialog);
   dialog.showModal();
 }
 
-function slider(label: string, { min, max, start }: Range, onInput: () => void): { row: HTMLElement; input: HTMLInputElement; note: HTMLElement } {
+export function slider(label: string, { min, max, start }: Range, onInput: () => void): { row: HTMLElement; input: HTMLInputElement; note: HTMLElement } {
   const row = element('label', 'photo-slider');
   const input = element('input');
   Object.assign(input, { type: 'range', min: String(min), max: String(max), value: String(start) });
@@ -117,7 +120,7 @@ function setUp(host: HTMLElement, maker: PhotoMaker, source: ImageData, name: st
   const longest = (): number => Math.round(min * (max / min) ** (Number(size.input.value) / STEPS));
   const shades = slider('Colors', maker.colors, update);
   const title = element('input', 'photo-name');
-  Object.assign(title, { type: 'text', maxLength: 40, value: name || 'My picture' });
+  Object.assign(title, { type: 'text', maxLength: 40, value: name });
   title.setAttribute('aria-label', 'Name');
 
   function build(): void {
@@ -158,8 +161,10 @@ function setUp(host: HTMLElement, maker: PhotoMaker, source: ImageData, name: st
 }
 
 /** The first card in a list of pictures, for adding one of your own. */
-export function photoCard(host: HTMLElement, maker: PhotoMaker, note: string): HTMLLIElement {
-  const card = button('', () => choosePicture(host, maker), 'picture-card photo-add');
+export const photoCard = (host: HTMLElement, maker: PhotoMaker, note: string): HTMLLIElement => addCard(() => choosePicture(host, maker), note);
+
+export function addCard(choose: () => void, note: string): HTMLLIElement {
+  const card = button('', choose, 'picture-card photo-add');
   card.append(element('span', 'photo-plus', '+'), element('strong', '', 'Use my own picture'), element('small', '', note));
   const item = element('li');
   item.append(card);
