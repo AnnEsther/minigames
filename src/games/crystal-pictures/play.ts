@@ -5,6 +5,7 @@ import { settings } from '../../shared/settings';
 import { sound } from '../../shared/sound';
 import { keepStorage } from '../../shared/storage';
 import { Kit, SYMBOLS, type Picture } from './core/kit';
+import { pullOnScreen } from './core/tilt';
 import { Tray } from './core/tray';
 import { packGems, pictureRevision, unpackGems, type Progress, type SavedKit } from './progress';
 import { Workbench } from './render/workbench';
@@ -15,6 +16,11 @@ const POUR = 40;
 /** On touch screens the pen reaches out above the finger, so the finger never hides the spot. */
 const REACH = 62;
 const WIDE_PEN = 3;
+/** Milliseconds to hold still over a spot before the gem sticks, after a short pause so passing over does nothing. */
+const HOLD = 550;
+const HOLD_DELAY = 130;
+/** Asked at most once per visit; the browser remembers the answer. */
+let askedForTilt = false;
 
 export interface PlayScreen {
   pause(): void;
@@ -48,10 +54,18 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   const tools = element('div', 'cp-tools');
   const shake = button('Shake', shakeTray);
   const penWidth = button('', () => setTips(bench.hand.tips === 1 ? WIDE_PEN : 1));
+  const turnPen = button('', () => {
+    bench.hand.upright = !bench.hand.upright;
+    refresh();
+  });
   const tweezers = button('Tweezers', () => setTool(bench.hand.tool === 'pen' ? 'tweezers' : 'pen'));
   const overview = button('Zoom out', () => bench.zoomOut());
-  tools.append(shake, penWidth, tweezers, overview);
+  tools.append(shake, penWidth, turnPen, tweezers, overview);
   const dialog = element('dialog', 'dialog');
+  const ring = element('div', 'cp-hold');
+  ring.hidden = true;
+  ring.style.setProperty('--time', `${HOLD}ms`);
+  ring.style.setProperty('--delay', `${HOLD_DELAY}ms`);
   const bagButtons = picture.colors.map((c, i) => {
     const bag = button('', () => openBag(i), 'cp-bag');
     const gem = element('span', 'cp-gem', SYMBOLS[i]);
@@ -60,7 +74,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     bags.append(bag);
     return bag;
   });
-  root.append(bar, hint, boardArea, bags, trayArea, tools, dialog);
+  root.append(bar, hint, boardArea, bags, trayArea, tools, ring, dialog);
   host.replaceChildren(root);
 
   const bench = new Workbench(root, boardArea, trayArea, kit, tray, () => settings.value.calm, !peeled);
@@ -79,6 +93,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   }
   boardArea.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('deviceorientation', onTilt);
+  root.addEventListener('click', askForTilt);
 
   // Saving and messages
 
@@ -108,7 +123,10 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       bag.setAttribute('aria-label', `${SYMBOLS[i]}: ${picture.colors[i]!.name}, ${left} to place`);
       bag.title = picture.colors[i]!.name;
     });
-    penWidth.textContent = bench.hand.tips === 1 ? 'Single pen' : 'Triple pen';
+    penWidth.textContent = bench.hand.tips === 1 ? 'Pen: 1 gem' : 'Pen: 3 gems';
+    turnPen.hidden = bench.hand.tips === 1;
+    turnPen.textContent = bench.hand.upright ? 'Column ↕' : 'Row ↔';
+    turnPen.setAttribute('aria-label', bench.hand.upright ? 'Pen sets gems in a column. Turn it to a row.' : 'Pen sets gems in a row. Turn it to a column.');
     tweezers.setAttribute('aria-pressed', String(bench.hand.tool === 'tweezers'));
     const { hand } = bench;
     hand.gems = holding;
@@ -128,7 +146,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       color = i;
       tray.empty();
       fillTray();
-      if (!kit.placed) say(`Look for ${SYMBOLS[i]} on the picture. Pick up a gem, then press it on.`);
+      if (!kit.placed) say(`Look for ${SYMBOLS[i]} on the picture. Pick up a gem, then hold it over a matching spot until it sticks.`);
     } else {
       if (tray.gems.length < POUR / 2) fillTray();
       bench.highlight(kit.missing(i), '#0a7d3b');
@@ -167,7 +185,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     }
     if (color < 0) return say('Tap a bag to pour its gems into the tray.');
     if (holding) {
-      for (let i = 0; i < holding; i++) tray.putBack(at.x + i, at.y);
+      for (let i = 0; i < holding; i++) tray.putBack(at.x + i - (bench.hand.tips - 1) / 2, at.y);
       holding = 0;
       sound.pick();
       return refresh();
@@ -192,16 +210,73 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   // Picture
 
-  function press(x: number, y: number): void {
+  /** What the held gems are over. Each has a place on the pen, in spots from the pointer. */
+  function targets(x: number, y: number): { spot: number; x: number; y: number }[] {
     const at = bench.boardPoint(x, y);
+    const { tips, upright } = bench.hand;
+    return Array.from({ length: holding }, (_, i) => {
+      const along = i - (tips - 1) / 2;
+      const p = { x: at.x + (upright ? 0 : along), y: at.y + (upright ? along : 0) };
+      return { ...p, spot: kit.spotAt(p.x, p.y) };
+    });
+  }
+
+  /** Gems stick only after being held in place, so there is time to see where they will go. */
+  let hold: { x: number; y: number; timer: number } | null = null;
+  let stuck = false;
+
+  function cancelHold(): void {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    ring.hidden = true;
+  }
+
+  /** Previews the gems under the pen and, while `pressing`, runs the countdown. */
+  function hover(x: number, y: number, pressing: boolean): void {
+    if (!holding || stuck || bench.zoneAt(x, y) !== 'board') {
+      cancelHold();
+      return bench.aim([]);
+    }
+    // A trembling finger on small spots should not start the wait again.
+    if (hold && pressing && Math.hypot(x - hold.x, y - hold.y) < Math.max(9, bench.spotSize * 0.45)) return;
+    cancelHold();
+    const over = targets(x, y);
+    const free = over.filter((t) => kit.canPlace(t.spot)).map((t) => t.spot);
+    bench.aim(free, over.find((t) => t.spot >= 0)?.spot);
+    if (!free.length || !pressing) return;
+    hold = { x, y, timer: window.setTimeout(() => { cancelHold(); stuck = true; press(x, y); }, HOLD_DELAY + HOLD) };
+    showRing(x, y, free);
+  }
+
+  /** The countdown sits beside the finger and repeats the printed symbols, which the finger hides. */
+  function showRing(x: number, y: number, spots: number[]): void {
+    const chips = element('span', 'cp-chips');
+    chips.classList.toggle('cp-upright', bench.hand.upright);
+    for (const spot of spots) {
+      const chip = element('span', 'cp-gem', SYMBOLS[picture.cells[spot]!]);
+      chip.style.setProperty('--gem', picture.colors[color]!.hex);
+      chips.append(chip);
+    }
+    const area = root.getBoundingClientRect(), board = boardArea.getBoundingClientRect();
+    const away = 62 + (bench.hand.tips > 1 ? bench.spotSize : 0);
+    const left = x - away - 40 > board.left ? x - away : x + away;
+    ring.style.left = `${left - area.left}px`;
+    ring.style.top = `${Math.max(board.top + 44, y - 58) - area.top}px`;
+    // A fresh element starts its animation from the beginning.
+    ring.replaceChildren(element('span', 'cp-fill'), chips);
+    ring.hidden = false;
+  }
+
+  function press(x: number, y: number): void {
+    const over = targets(x, y);
     const done: number[] = [];
     let kept = 0;
-    for (let i = 0; i < holding; i++) {
-      const spot = kit.spotAt(at.x + i, at.y);
-      if (spot >= 0 && kit.place(spot, color, at.x + i - Math.floor(at.x + i) - 0.5, at.y - Math.floor(at.y) - 0.5, random() * 6.28)) done.push(spot);
+    for (const at of over) {
+      const { spot } = at;
+      if (spot >= 0 && kit.place(spot, color, at.x - Math.floor(at.x) - 0.5, at.y - Math.floor(at.y) - 0.5, random() * 6.28)) done.push(spot);
       else kept++;
     }
-    bench.aimAt(-1, true);
+    bench.aim([]);
     if (!done.length) return;
     holding = kept;
     bench.pressGem(done);
@@ -275,7 +350,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     if (holding) return say('Put the gem down before changing pens.');
     bench.hand.tool = 'pen';
     bench.hand.tips = tips;
-    if (tips > 1) say('This pen lifts up to three gems and sets them side by side.');
+    if (tips > 1) say('This pen lifts up to three gems and sets them in a row or a column.');
     refresh();
   }
 
@@ -285,6 +360,8 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   let gesture: 'pen' | 'look' | 'pinch' | null = null;
   let start = { x: 0, y: 0 };
   let moved = 0;
+  /** Whether the device reports its tilt, which then moves the light instead of the pointer. */
+  let tilting = false;
 
   function stop(e: Event): void {
     e.preventDefault();
@@ -292,7 +369,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   /** Where the pen tip is for a pointer position. */
   function tipFor(e: PointerEvent): { x: number; y: number } {
-    const away = e.pointerType === 'touch' && gesture === 'pen' ? Math.min(REACH, Math.max(0, moved - 8)) : 0;
+    const away = e.pointerType === 'touch' && gesture === 'pen' ? Math.min(REACH + (bench.hand.tips > 1 && bench.hand.upright ? bench.spotSize : 0), Math.max(0, moved - 8)) : 0;
     return { x: e.clientX, y: e.clientY - away };
   }
 
@@ -300,12 +377,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     const tip = tipFor(e);
     Object.assign(bench.hand, tip, { visible: peeled && !finished });
     root.classList.toggle('cp-hand', bench.hand.visible);
-    let spot = -1;
-    if (holding && bench.zoneAt(tip.x, tip.y) === 'board') {
-      const at = bench.boardPoint(tip.x, tip.y);
-      spot = kit.spotAt(at.x, at.y);
-    }
-    bench.aimAt(spot, kit.canPlace(spot));
+    hover(tip.x, tip.y, gesture === 'pen');
     return tip;
   }
 
@@ -316,11 +388,13 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     const zone = bench.zoneAt(e.clientX, e.clientY);
     if (fingers.size === 2) {
       gesture = 'pinch';
-      bench.aimAt(-1, true);
+      cancelHold();
+      bench.aim([]);
       return;
     }
     if (fingers.size > 2) return;
     moved = 0;
+    stuck = false;
     const looking = zone === 'board' && (!holding || e.button > 0);
     gesture = looking ? 'look' : 'pen';
     moveHand(e);
@@ -332,7 +406,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   function onMove(e: PointerEvent): void {
     const rect = root.getBoundingClientRect();
-    bench.tiltLight(((e.clientX - rect.left) / rect.width) * 2 - 1, ((e.clientY - rect.top) / rect.height) * 2 - 1);
+    if (!tilting) bench.tiltLight(((e.clientX - rect.left) / rect.width) * 2 - 1, ((e.clientY - rect.top) / rect.height) * 2 - 1);
     const before = fingers.get(e.pointerId);
     if (!before) {
       if (e.pointerType !== 'touch') moveHand(e);
@@ -356,25 +430,29 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   function onUp(e: PointerEvent): void {
     const tip = tipFor(e);
     const was = gesture;
+    const early = !!hold;
     release(e);
     if (was === 'pinch') return;
-    const onBoard = bench.zoneAt(tip.x, tip.y) === 'board';
     if (was === 'look' && moved <= 6) {
       if (!peeled) peel();
       else if (bench.hand.tool === 'tweezers') liftGem(tip.x, tip.y);
       else if (!finished && !holding) say(color < 0 ? 'Tap a bag to pour its gems into the tray.' : 'The pen is empty. Pick up a gem from the tray.');
-    } else if (was === 'pen' && holding && onBoard) press(tip.x, tip.y);
-    if (e.pointerType === 'touch' && !holding) bench.hand.visible = false;
+    } else if (early) say('Keep holding until the ring is full.');
+    if (e.pointerType === 'touch') {
+      if (!holding) bench.hand.visible = false;
+    } else hover(tip.x, tip.y, false);
     bench.wake();
   }
 
   function onCancel(e: PointerEvent): void {
     release(e);
-    bench.aimAt(-1, true);
+    bench.aim([]);
   }
 
   function release(e: PointerEvent): void {
     fingers.delete(e.pointerId);
+    cancelHold();
+    stuck = false;
     // After a pinch, the finger still down should not start drawing.
     if (!fingers.size) gesture = null;
   }
@@ -382,17 +460,32 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   function onLeave(e: PointerEvent): void {
     if (e.pointerType === 'touch' || fingers.size) return;
     bench.hand.visible = false;
-    bench.aimAt(-1, true);
+    bench.aim([]);
   }
 
   function onWheel(e: WheelEvent): void {
     e.preventDefault();
+    cancelHold();
     bench.zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    hover(e.clientX, e.clientY, gesture === 'pen');
   }
 
   function onTilt(e: DeviceOrientationEvent): void {
-    if (e.gamma === null || e.beta === null || settings.value.calm) return;
-    bench.tiltLight(e.gamma / 25, (e.beta - 40) / 25);
+    if (e.gamma === null || e.beta === null) return;
+    tilting = !settings.value.calm;
+    bench.lean(tilting ? pullOnScreen(e.beta, e.gamma, screen.orientation?.angle ?? 0) : { x: 0, y: 0.5 });
+  }
+
+  /** iPhones and iPads share their tilt only after asking, and only in answer to a tap. */
+  function askForTilt(): void {
+    const { requestPermission } = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+    if (askedForTilt || settings.value.calm || !requestPermission) return;
+    askedForTilt = true;
+    requestPermission.call(DeviceOrientationEvent).then((answer) => {
+      if (answer !== 'granted' || !root.isConnected) return;
+      window.removeEventListener('deviceorientation', onTilt);
+      window.addEventListener('deviceorientation', onTilt);
+    }, () => undefined);
   }
 
   // Dialogs
@@ -409,14 +502,24 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     openDialog(picture.name, '', [
       button('Keep going', () => dialog.close()),
       button('How it works', () => openDialog('How it works',
-        'Each symbol on the picture belongs to one bag. Tap a bag to fill the tray, touch a gem to pick it up, then press it onto its symbol. Tap the same bag again to see where its gems go. Pinch or scroll to magnify. Three gems need three free spots in a row.',
+        'Each symbol on the picture belongs to one bag. Tap a bag to fill the tray, touch a gem to pick it up, then hold it over its symbol until the ring fills. Tap the same bag again to see where its gems go. Pinch or scroll to magnify. Tilt your phone to slide the gems and make the picture sparkle.',
         [button('Got it', () => dialog.close())])),
       button('Settings', context.openSettings),
       button('Start this picture over', () => openDialog('Start over?', `This takes all ${kit.placed} gems off ${picture.name}. It can't be undone.`, [
         button('Keep my gems', () => dialog.close()), button('Take them off', startOver),
       ])),
+      ...(picture.id.startsWith('my-') ? [button('Delete this picture', () => openDialog('Delete this picture?', `This removes ${picture.name} and its ${kit.placed} placed gems. It can't be undone.`, [
+        button('Keep it', () => dialog.close()), button('Delete it', () => void deletePicture()),
+      ]))] : []),
       button('All kits', () => context.go('')),
     ]);
+  }
+
+  async function deletePicture(): Promise<void> {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    await progress.removePicture(picture.id);
+    context.go('');
   }
 
   function startOver(): void {
@@ -430,12 +533,14 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   return {
     pause() {
+      cancelHold();
       if (saveTimer) void saveNow();
       bench.pause();
     },
     resume: () => bench.resume(),
     async close() {
       clearTimeout(hintTimer);
+      cancelHold();
       window.removeEventListener('deviceorientation', onTilt);
       bench.dispose();
       root.remove();

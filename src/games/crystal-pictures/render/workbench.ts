@@ -8,6 +8,7 @@ import { createRng } from '../../../shared/rng';
 import { DARK_WOOD, drawWood, TABLE_WOOD } from '../../../shared/wood';
 import type { Kit } from '../core/kit';
 import { GROOVES, GROOVE_STEP, TRAY_HEIGHT, TRAY_WIDTH, type Tray } from '../core/tray';
+import type { Pull } from '../core/tilt';
 import { filmMesh, GEM_RADIUS, gemGeometry, gemMaterial, KEY_HEIGHT, lampRoom, MARGIN, printPicture } from './materials';
 
 const UP = new Vector3(0, 1, 0);
@@ -26,8 +27,10 @@ export interface Hand {
   y: number;
   visible: boolean;
   tool: 'pen' | 'tweezers';
-  /** Tips on the pen. */
+  /** Tips on the pen. The pointer is at the middle one. */
   tips: number;
+  /** Whether the tips are in a column instead of a row. */
+  upright: boolean;
   gems: number;
   color: string;
   /** 0 to 1: wax left on the tip. */
@@ -58,12 +61,16 @@ export class Workbench {
   private readonly loose: InstancedMesh;
   private readonly looseShades: InstancedMesh;
   private readonly held: InstancedMesh;
+  /** See-through gems where the held ones would go. */
+  private readonly ghosts: InstancedMesh;
+  private readonly ghostPaint: MeshStandardMaterial;
+  private readonly suns: DirectionalLight[] = [];
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly peel = { value: 0 };
   private readonly film: Mesh;
   private readonly pen = new Group();
   private readonly tweezers = new Group();
-  private readonly waxTip: Mesh;
+  private readonly waxTips: Mesh[] = [];
   private readonly tips: Group[] = [];
   private readonly palette: Color[];
   private readonly resizer: ResizeObserver;
@@ -82,7 +89,7 @@ export class Workbench {
   private pressed = 0;
   private handScale = 20;
 
-  hand: Hand = { x: 0, y: 0, visible: false, tool: 'pen', tips: 1, gems: 0, color: '#fff', wax: 1 };
+  hand: Hand = { x: 0, y: 0, visible: false, tool: 'pen', tips: 1, upright: false, gems: 0, color: '#fff', wax: 1 };
   looseColor = '#fff';
 
   constructor(
@@ -96,12 +103,15 @@ export class Workbench {
     this.room = lampRoom(this.renderer);
     // Only shiny things reflect the lamps; paper and wood would just look overexposed.
     this.gemPaint.envMap = this.room;
+    this.ghostPaint = this.gemPaint.clone();
+    this.ghostPaint.transparent = true;
+    this.ghostPaint.opacity = 0.72;
     const { picture } = kit;
     this.palette = picture.colors.map((c) => new Color(c.hex));
 
     for (const scene of [this.boardScene, this.trayScene, this.handScene]) {
       const sun = new DirectionalLight('#fff4e0', 1.7);
-      sun.position.set(-5, 12, -6);
+      this.suns.push(sun);
       scene.add(sun, new AmbientLight('#ffffff', 1.55));
     }
 
@@ -137,7 +147,9 @@ export class Workbench {
     this.ring = new Mesh(new RingGeometry(0.5, 0.62, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#2b1c12', depthTest: false, transparent: true }));
     this.ring.visible = false;
     this.ring.renderOrder = 4;
-    this.boardScene.add(boardTable, shadow, card, paper, this.shades, this.gems, this.film, this.glow, this.ring);
+    this.ghosts = new InstancedMesh(this.gemShape, this.ghostPaint, 3);
+    this.ghosts.count = 0;
+    this.boardScene.add(boardTable, shadow, card, paper, this.shades, this.gems, this.ghosts, this.film, this.glow, this.ring);
 
     this.loose = new InstancedMesh(this.gemShape, this.gemPaint, MAX_LOOSE);
     this.loose.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -145,11 +157,10 @@ export class Workbench {
     this.trayScene.add(trayTable, this.trayModel(), this.waxModel(), this.looseShades, this.loose);
 
     this.held = new InstancedMesh(this.gemShape, this.gemPaint, 3);
-    this.waxTip = new Mesh(new CylinderGeometry(4.6, 5.4, 5, 16), new MeshStandardMaterial({ color: '#f48bb0', roughness: 0.6 }));
     this.buildPen();
     this.buildTweezers();
     this.handScene.add(this.held, this.pen, this.tweezers);
-    for (const mesh of [this.gems, this.shades, this.glow, this.loose, this.looseShades, this.held]) mesh.frustumCulled = false;
+    for (const mesh of [this.gems, this.shades, this.glow, this.loose, this.looseShades, this.held, this.ghosts]) mesh.frustumCulled = false;
 
     this.gems.count = this.shades.count = count;
     picture.cells.forEach((_, i) => this.showGem(i));
@@ -213,7 +224,7 @@ export class Workbench {
   }
 
   tiltLight(x: number, y: number): void {
-    this.lightGoal.set(x, y);
+    this.lightGoal.set(Math.max(-1.5, Math.min(1.5, x)), Math.max(-1.5, Math.min(1.5, y)));
     this.wake(500);
   }
 
@@ -242,13 +253,37 @@ export class Workbench {
     this.animate(140, (t) => (this.pressed = Math.sin(t * Math.PI)));
   }
 
-  aimAt(spot: number, allowed: boolean): void {
-    this.ring.visible = spot >= 0;
-    if (spot >= 0) {
-      this.ring.position.copy(this.spotPosition(spot)).setY(0.3);
-      this.ring.material.color.set(allowed ? '#2b1c12' : '#b3261e');
+  /** Previews gems on `spots`. With none, `blocked` marks a spot that is already taken; -1 marks nothing. */
+  aim(spots: readonly number[], blocked = -1): void {
+    this.ghosts.count = spots.length;
+    const color = new Color(this.hand.color);
+    spots.forEach((s, i) => {
+      this.ghosts.setMatrixAt(i, new Matrix4().setPosition(this.spotPosition(s).setY(0.18)));
+      this.ghosts.setColorAt(i, color);
+    });
+    this.ghosts.instanceMatrix.needsUpdate = true;
+    if (this.ghosts.instanceColor) this.ghosts.instanceColor.needsUpdate = true;
+    this.ring.visible = !spots.length && blocked >= 0;
+    if (this.ring.visible) {
+      this.ring.position.copy(this.spotPosition(blocked)).setY(0.3);
+      this.ring.material.color.set('#b3261e');
     }
     this.wake();
+  }
+
+  /** Width of one spot on the screen, in pixels. */
+  get spotSize(): number {
+    return this.pixelsPerSpot();
+  }
+
+  /** Leans the whole table: gems in the tray slide and the light moves across everything. */
+  lean(pull: Pull): void {
+    const { pull: was } = this.tray;
+    // Hands are never perfectly still; ignoring the tremble lets the screen rest.
+    if (Math.hypot(pull.x - was.x, pull.y - was.y) < 0.025) return;
+    this.tray.pull = pull;
+    // Most people hold a phone tipped back a little, so that counts as level.
+    this.tiltLight(pull.x * 2, (pull.y - 0.5) * 2);
   }
 
   /** Circles spots for a moment. */
@@ -341,7 +376,10 @@ export class Workbench {
     const sliding = this.tray.step(dt);
     this.drawTray();
     this.light.lerp(this.lightGoal, 1 - Math.exp(-7 * dt));
-    this.gemPaint.envMapRotation.set(this.light.y * 0.5, this.light.x * 0.7, 0);
+    // The lamps stay where they are while the table turns under them.
+    this.gemPaint.envMapRotation.set(this.light.y * 0.7, 0, -this.light.x * 0.7);
+    this.ghostPaint.envMapRotation.copy(this.gemPaint.envMapRotation);
+    for (const sun of this.suns) sun.position.set(-5 - this.light.x * 9, 12, -6 - this.light.y * 9);
     const settling = this.drawHand(dt);
     this.draw();
     if (this.moves.length || sliding || settling || now < this.busyUntil) this.frame ||= requestAnimationFrame(this.tick);
@@ -399,7 +437,8 @@ export class Workbench {
     const gems = this.tray.gems.slice(0, MAX_LOOSE);
     gems.forEach((g, i) => {
       const x = g.x - TRAY_WIDTH / 2, z = g.y - TRAY_HEIGHT / 2;
-      flip.setFromAxisAngle(side, (1 - g.up) * Math.PI);
+      // No two lie quite flat, so they don't all catch the light at once.
+      flip.setFromAxisAngle(side, (1 - g.up) * Math.PI + 0.08 * Math.sin(g.id * 2.4));
       turn.setFromAxisAngle(UP, g.turn).premultiply(flip);
       const height = 0.04 + (1 - g.up) * 0.72 * GEM_RADIUS + Math.sin(g.up * Math.PI) * 0.4;
       this.loose.setMatrixAt(i, m.compose(new Vector3(x, height, z), turn, one));
@@ -424,8 +463,9 @@ export class Workbench {
     const m = new Matrix4();
     const size = this.handScale * (1 + lift * 0.02);
     for (let i = 0; i < 3; i++) {
-      const shown = hand.visible && i < hand.gems;
-      this.held.setMatrixAt(i, shown ? m.compose(new Vector3(x + i * this.handScale, y + lift, 0), facing, new Vector3(size, size, size)) : HIDDEN);
+      const shown = hand.visible && i < hand.gems && !this.ghosts.count;
+      const [ax, ay] = this.tipOffset(i);
+      this.held.setMatrixAt(i, shown ? m.compose(new Vector3(x + ax, y + ay + lift, 0), facing, new Vector3(size, size, size)) : HIDDEN);
       this.held.setColorAt(i, new Color(hand.color));
     }
     this.held.instanceMatrix.needsUpdate = true;
@@ -433,15 +473,23 @@ export class Workbench {
 
     this.pen.visible = hand.visible && hand.tool === 'pen';
     this.tweezers.visible = hand.visible && hand.tool === 'tweezers';
-    this.pen.position.set(x + ((hand.tips - 1) / 2) * this.handScale, y + lift, 30);
+    this.pen.position.set(x, y + lift, 30);
     this.tweezers.position.set(x, y + lift, 30);
     this.tips.forEach((tip, i) => {
       tip.visible = hand.tips === 1 ? i === 1 : true;
-      tip.position.x = (i - 1) * this.handScale;
+      const along = (i - 1) * this.handScale;
+      tip.position.set(hand.upright ? 0 : along, hand.upright ? -along : 0, 0);
+      const wax = this.waxTips[i]!;
+      wax.scale.y = 0.3 + hand.wax;
+      wax.visible = hand.wax > 0;
     });
-    this.waxTip.scale.set(hand.tips === 1 ? 1 : (this.handScale * 2) / 9 + 1, 0.3 + hand.wax, 1);
-    this.waxTip.visible = hand.wax > 0;
     return Math.abs(goal - this.handScale) > 0.2;
+  }
+
+  /** Where a held gem sits relative to the pointer, in pixels, with y up. */
+  private tipOffset(i: number): [number, number] {
+    const along = (i - (this.hand.tips - 1) / 2) * this.handScale;
+    return this.hand.upright ? [0, -along] : [along, 0];
   }
 
   private pixelsPerSpot(): number {
@@ -567,17 +615,19 @@ export class Workbench {
     add(new Mesh(new CylinderGeometry(9, 6, 20, 20), metal), 34);
     add(new Mesh(new CylinderGeometry(11, 9, 210, 24), new MeshStandardMaterial({ color: '#7fae6a', roughness: 0.25, envMap: this.room, envMapIntensity: 0.25 })), 148);
     add(new Mesh(new CylinderGeometry(11.6, 11.6, 14, 24), metal), 260);
+    const pink = new MeshStandardMaterial({ color: '#f48bb0', roughness: 0.6 });
     for (let i = 0; i < 3; i++) {
       const tip = new Group();
       const tube = new Mesh(new CylinderGeometry(5, 4.4, 24, 14), metal);
       tube.quaternion.copy(lean);
       tube.position.copy(new Vector3(0, 13, 0).applyQuaternion(lean));
-      tip.add(tube);
+      const wax = new Mesh(new CylinderGeometry(4.6, 5.4, 5, 16), pink);
+      wax.quaternion.copy(lean);
+      this.waxTips.push(wax);
+      tip.add(tube, wax);
       this.tips.push(tip);
       this.pen.add(tip);
     }
-    this.waxTip.quaternion.copy(lean);
-    this.pen.add(this.waxTip);
   }
 
   private buildTweezers(): void {

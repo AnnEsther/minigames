@@ -32,7 +32,18 @@ export class Progress {
 
   all = (): Promise<Map<string, SavedKit>> => this.storage.list<SavedKit>('kit:');
   save = (id: string, kit: SavedKit): Promise<void> => this.storage.set(`kit:${id}`, kit);
-  forget = (id: string): Promise<void> => this.storage.remove(`kit:${id}`);
+  /** Pictures made from the player's own photos, newest first. */
+  async ownPictures(): Promise<Picture[]> {
+    return [...(await this.storage.list<Picture>('mine:')).values()].sort((a, b) => (a.id < b.id ? 1 : -1));
+  }
+
+  addPicture = (picture: Picture): Promise<void> => this.storage.set(`mine:${picture.id}`, picture);
+  ownPicture = (id: string): Promise<Picture | undefined> => this.storage.get<Picture>(`mine:${id}`);
+
+  async removePicture(id: string): Promise<void> {
+    await this.storage.remove(`kit:${id}`);
+    await this.storage.remove(`mine:${id}`);
+  }
 
   async load(picture: Picture): Promise<SavedKit | null> {
     const saved = await this.storage.get<SavedKit>(`kit:${picture.id}`);

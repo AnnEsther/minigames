@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Kit, SYMBOLS, UNMARKED, type Picture } from '../src/games/crystal-pictures/core/kit';
+import { gridFor, MAX_COLORS, pickColors, shrink } from '../src/games/crystal-pictures/core/pixelate';
+import { pullOnScreen } from '../src/games/crystal-pictures/core/tilt';
 import { GROOVE_STEP, Tray, TRAY_HEIGHT, TRAY_WIDTH } from '../src/games/crystal-pictures/core/tray';
 import { pictures } from '../src/games/crystal-pictures/pictures';
 import { packGems, pictureRevision, unpackGems } from '../src/games/crystal-pictures/progress';
@@ -91,6 +93,82 @@ describe('the tray', () => {
     for (const x of [4, 5, 6, 9]) tray.putBack(x, GROOVE_STEP / 2);
     tray.putBack(5, GROOVE_STEP * 1.5);
     expect(tray.under(5, 0.5, 3).map((g) => g.x).sort()).toEqual([4, 5, 6]);
+  });
+});
+
+describe('tilting', () => {
+  it('pulls towards the lower edge of the screen, whichever way up the device is', () => {
+    const near = (a: { x: number; y: number }, x: number, y: number) => { expect(a.x).toBeCloseTo(x); expect(a.y).toBeCloseTo(y); };
+    near(pullOnScreen(0, 0), 0, 0);
+    near(pullOnScreen(0, 30), 0.5, 0);
+    near(pullOnScreen(30, 0), 0, 0.5);
+    // Turned a quarter to the left, its right edge is up: the device's bottom edge is now the screen's right.
+    near(pullOnScreen(30, 0, 90), 0.5, 0);
+    near(pullOnScreen(0, -30, 90), 0, 0.5);
+    near(pullOnScreen(0, 30, 270), 0, 0.5);
+  });
+
+  it('slides loose gems to the low side and lets them come to rest there', () => {
+    const middle = (tray: Tray) => tray.gems.reduce((a, g) => a + g.x, 0) / tray.gems.length;
+    for (const x of [0.5, -0.5]) {
+      const tray = new Tray(createRng(4));
+      tray.pour(40);
+      for (let i = 0; i < 300; i++) tray.step(1 / 60);
+      const before = middle(tray);
+      tray.pull = { x, y: 0.6 };
+      let steps = 0;
+      while (tray.step(1 / 60) && steps < 900) steps++;
+      expect((middle(tray) - before) * x).toBeGreaterThan(0.5);
+      expect(steps).toBeLessThan(600);
+      for (const a of tray.gems) for (const b of tray.gems) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.8);
+    }
+  });
+
+  it('ignores a slight lean', () => {
+    const tray = new Tray(createRng(1));
+    tray.putBack(5, GROOVE_STEP / 2);
+    tray.pull = { x: 0.1, y: 0 };
+    for (let i = 0; i < 60; i++) tray.step(1 / 60);
+    expect(tray.gems[0]!.x).toBeCloseTo(5);
+  });
+});
+
+describe('own pictures', () => {
+  const image = (w: number, h: number, at: (x: number, y: number) => number[]) =>
+    Uint8ClampedArray.from(Array.from({ length: w * h }, (_, i) => at(i % w, Math.floor(i / w))).flat());
+
+  it('keeps the shape of the photo', () => {
+    expect(gridFor(3000, 4000, 40)).toEqual({ w: 30, h: 40 });
+    expect(gridFor(400, 100, 40)).toEqual({ w: 40, h: 10 });
+    expect(gridFor(4000, 100, 40)).toEqual({ w: 40, h: 6 });
+  });
+
+  it('averages each spot and leaves see-through ones out', () => {
+    const small = shrink(image(4, 2, (x) => (x < 2 ? [x * 200, 0, 0, 255] : [9, 9, 9, 0])), 4, 2, 2, 1);
+    expect([...small]).toEqual([100, 0, 0, 255, 0, 0, 0, 0]);
+    expect(pickColors(small, 5).cells).toEqual([0, UNMARKED]);
+  });
+
+  it('finds the real colors, most used first, and never more than there are', () => {
+    const { colors, cells } = pickColors(image(6, 6, (x, y) => (y < 4 ? [200, 30, 40, 255] : x < 5 ? [30, 60, 180, 255] : [250, 220, 60, 255])), 12);
+    expect(colors.map((c) => c.hex)).toEqual(['#c81e28', '#1e3cb4', '#fadc3c']);
+    expect(cells[0]).toBe(0);
+    expect(cells[35]).toBe(2);
+  });
+
+  it('gives every color a use, a symbol and its own name, the same way each time', () => {
+    const random = createRng(9);
+    const noise = image(60, 72, () => [random() * 255, random() * 255, random() * 255, 255]);
+    const { colors, cells } = pickColors(noise, 99);
+    expect(colors).toHaveLength(MAX_COLORS);
+    expect(new Set(colors.map((c) => c.name)).size).toBe(colors.length);
+    expect(new Set(cells).size).toBe(colors.length);
+    expect(new Set(SYMBOLS).size).toBe(SYMBOLS.length);
+    expect(pickColors(noise, 99)).toEqual({ colors, cells });
+  });
+
+  it('copes with an empty image', () => {
+    expect(pickColors(new Uint8ClampedArray(16), 5)).toEqual({ colors: [], cells: Array(4).fill(UNMARKED) });
   });
 });
 

@@ -30,7 +30,7 @@ export interface Gem {
 const WOBBLE = 0.2;
 
 /** Letters printed on the picture and the bags, chosen to be hard to mix up. */
-export const SYMBOLS = ['A', '7', 'X', 'K', '3', 'R', 'Z', '5', 'M', 'T', '8', 'H', 'W', '4'];
+export const SYMBOLS = ['A', '7', 'X', 'K', '3', 'R', 'Z', '5', 'M', 'T', '8', 'H', 'W', '4', 'E', 'C', '9', 'Y', 'D', 'L', 'P', 'U', 'J', 'N'];
 
 /** The picture being worked on. Any gem sticks to any marked spot, right or wrong, as in a real kit. */
 export class Kit {

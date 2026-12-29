@@ -1,11 +1,11 @@
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
 import { UNMARKED, type Picture } from './core/kit';
+import { choosePicture } from './photo';
 import { pictureRevision, type Progress, type SavedKit } from './progress';
 
-/** The picture as gems, faded where none are placed yet. */
-function thumbnail(picture: Picture, saved: SavedKit | undefined): HTMLCanvasElement {
-  const canvas = element('canvas');
+/** Draws the picture as gems, faded where none are placed yet. */
+export function drawGems(canvas: HTMLCanvasElement, picture: Picture, saved?: SavedKit): void {
   const unit = 10;
   const size = Math.max(picture.w, picture.h);
   canvas.width = canvas.height = size * unit;
@@ -25,17 +25,21 @@ function thumbnail(picture: Picture, saved: SavedKit | undefined): HTMLCanvasEle
     c.arc(x - 1.2, y - 1.4, unit * 0.16, 0, 7);
     c.fill();
   });
-  return canvas;
 }
 
-export async function createKitList(pictures: Picture[], progress: Progress, context: GameContext): Promise<HTMLElement> {
-  const all = await progress.all();
+export async function createKitList(builtIn: Picture[], progress: Progress, context: GameContext): Promise<HTMLElement> {
+  const [all, own] = await Promise.all([progress.all(), progress.ownPictures()]);
   const page = element('main', 'picture-list');
   const inner = element('div', 'page');
   const top = element('header', 'page-top');
   top.append(button('Home', context.exit), element('h1', '', 'Crystal Pictures'), button('Settings', context.openSettings));
   const grid = element('ol', 'picture-grid cp-grid');
-  for (const picture of pictures) {
+  const add = button('', () => choosePicture(page, progress, context.go), 'picture-card cp-add');
+  add.append(element('span', 'cp-plus', '+'), element('strong', '', 'Use my own picture'), element('small', '', 'Turn a photo into gems'));
+  const first = element('li');
+  first.append(add);
+  grid.append(first);
+  for (const picture of [...own, ...builtIn]) {
     const found = all.get(picture.id);
     const saved = found?.revision === pictureRevision(picture) ? found : undefined;
     const total = picture.cells.filter((c) => c !== UNMARKED).length;
@@ -43,7 +47,9 @@ export async function createKitList(pictures: Picture[], progress: Progress, con
     const item = element('li');
     const card = button('', () => context.go(picture.id), 'picture-card');
     card.classList.toggle('picture-done', !!saved?.finished);
-    card.append(thumbnail(picture, saved), element('strong', '', picture.name), element('small', '', note));
+    const canvas = element('canvas');
+    drawGems(canvas, picture, saved);
+    card.append(canvas, element('strong', '', picture.name), element('small', '', note));
     item.append(card);
     grid.append(item);
   }

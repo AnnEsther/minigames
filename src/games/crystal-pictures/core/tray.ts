@@ -1,4 +1,5 @@
 import type { Rng } from '../../../shared/rng';
+import type { Pull } from './tilt';
 
 /** Inside of the tray, measured in gem widths. */
 export const TRAY_WIDTH = 13;
@@ -18,12 +19,18 @@ export interface LooseGem {
   targetUp: 0 | 1;
 }
 
+/** Tilt below this leaves gems where they are: friction holds them. */
+const GRIP = 0.14;
+const GRAVITY = 55;
+
 /**
  * Loose gems in a grooved tray. They slide, bump into each other and settle into the grooves. The pen
  * only lifts gems lying face up; shaking the tray turns the others over.
  */
 export class Tray {
   gems: LooseGem[] = [];
+  /** Which way the tray leans. */
+  pull: Pull = { x: 0, y: 0 };
   private nextId = 0;
 
   constructor(private readonly random: Rng) {}
@@ -54,20 +61,32 @@ export class Tray {
   step(dt: number): boolean {
     const slow = Math.exp(-5 * dt);
     let moving = false;
+    const slide = Math.abs(this.pull.x) > GRIP ? (this.pull.x - Math.sign(this.pull.x) * GRIP) * GRAVITY : 0;
+    const before = this.gems.map((g) => ({ x: g.x, y: g.y }));
     for (const g of this.gems) {
       const groove = Math.max(0, Math.min(GROOVES - 1, Math.floor(g.y / GROOVE_STEP)));
       const pull = (groove + 0.5) * GROOVE_STEP - g.y;
-      g.vy += pull * 90 * dt;
+      g.vx += slide * dt;
+      // The ridges are too high to slide over, so leaning up or down only presses gems against them.
+      g.vy += (pull * 90 + this.pull.y * 8) * dt;
       g.vx *= slow;
       g.vy *= Math.exp(-9 * dt);
       g.x += g.vx * dt;
       g.y += g.vy * dt;
-      g.turn += g.vx * dt * 0.5;
       const flip = g.targetUp - g.up;
       g.up = Math.abs(flip) < 0.02 ? g.targetUp : g.up + flip * Math.min(1, 10 * dt);
-      if (Math.abs(g.vx) + Math.abs(g.vy) > 0.12 || g.up !== g.targetUp) moving = true;
+      if (g.up !== g.targetUp || (!slide && Math.abs(g.vx) + Math.abs(g.vy) > 0.12)) moving = true;
     }
     for (let pass = 0; pass < 3; pass++) this.separate();
+    if (dt <= 0) return moving;
+    this.gems.forEach((g, i) => {
+      const vx = (g.x - before[i]!.x) / dt, vy = (g.y - before[i]!.y) / dt;
+      g.turn += vx * dt * 0.5;
+      if (!slide) return;
+      // In a leaning tray a gem held back by the wall or its neighbours must not keep gathering speed.
+      if (Math.abs(vx) < Math.abs(g.vx)) g.vx = vx;
+      if (Math.abs(vx) + Math.abs(vy) > 0.12) moving = true;
+    });
     return moving;
   }
 
@@ -108,8 +127,10 @@ export class Tray {
         a.vx -= swap;
         b.vx += swap;
       }
-      a.x = Math.max(0.5, Math.min(TRAY_WIDTH - 0.5, a.x));
-      a.y = Math.max(0.5, Math.min(TRAY_HEIGHT - 0.5, a.y));
+    }
+    for (const g of this.gems) {
+      g.x = Math.max(0.5, Math.min(TRAY_WIDTH - 0.5, g.x));
+      g.y = Math.max(0.5, Math.min(TRAY_HEIGHT - 0.5, g.y));
     }
   }
 }

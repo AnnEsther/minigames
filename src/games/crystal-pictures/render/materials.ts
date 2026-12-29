@@ -53,7 +53,7 @@ export function gemGeometry(): BufferGeometry {
 }
 
 export const gemMaterial = (): MeshStandardMaterial =>
-  new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.07, metalness: 0.3, envMapIntensity: 1.5, side: DoubleSide });
+  new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.07, metalness: 0.3, envMapIntensity: 0.7, side: DoubleSide });
 
 /** A dark room full of small lamps. Facets catch one lamp or another, which is what makes gems twinkle. */
 export function lampRoom(renderer: WebGLRenderer): Texture {
@@ -119,7 +119,7 @@ export function printPicture(picture: Picture): CanvasTexture {
     if (color !== UNMARKED) mark(MARGIN + (i % w) + 0.5, MARGIN + Math.floor(i / w) + 0.5, 0.46, color);
   });
   const step = Math.min(2.2, w / picture.colors.length);
-  picture.colors.forEach((_, i) => mark(wide / 2 + (i - (picture.colors.length - 1) / 2) * step, tall - KEY_HEIGHT / 2, 0.55, i));
+  picture.colors.forEach((_, i) => mark(wide / 2 + (i - (picture.colors.length - 1) / 2) * step, tall - KEY_HEIGHT / 2, Math.min(0.55, step * 0.45), i));
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
