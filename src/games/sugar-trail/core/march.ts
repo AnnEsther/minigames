@@ -1,5 +1,5 @@
 import { lapCells } from './reach';
-import { EMPTY } from './types';
+import { EMPTY, type AntTrip } from './types';
 
 /** One ant's walk: the padded cell it stands on at each tick, from the start of the lap to its end. */
 export interface March {
@@ -21,6 +21,17 @@ const DOORWAY = 8;
 /** How many waiting trips to choose from, so one narrow gap doesn't hold up the whole line. */
 const CHOICES = 32;
 const FAR = 1 << 29;
+
+/**
+ * The trips that may go next: one box at a time, so each color marches together, and one layer at a time,
+ * so nobody heads inside before the outline is done. Within these, ants may swap to keep the line even.
+ */
+export function nextCrew(waiting: readonly AntTrip[]): AntTrip[] {
+  const first = waiting[0]!;
+  const box = waiting.filter((t) => t.boxId === first.boxId);
+  const end = box.findIndex((t) => t.depth !== first.depth);
+  return end < 0 ? box : box.slice(0, end);
+}
 
 interface Goal {
   index: number;
@@ -45,8 +56,8 @@ interface Search {
 }
 
 /**
- * Plans walks so that ants never meet. Every ant moves one cell per tick without stopping: clockwise
- * along the border, straight in to its cube, back out, and on around the border to the end.
+ * Plans walks so that ants never meet. Every ant moves one cell per tick without stopping: along
+ * the border, straight in to its cube, back out, and on around the border to the end.
  *
  * Starts are always an even number of ticks apart. On a grid that means two ants are never on
  * neighbouring cells at the same tick, so keeping them off the same cell is enough to keep them apart.

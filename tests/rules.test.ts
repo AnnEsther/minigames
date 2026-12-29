@@ -39,10 +39,18 @@ describe('reaching sugar', () => {
     expect(gap.trips).toEqual([]);
   });
 
-  it('takes cubes in the order the line passes them, clockwise from the bottom', () => {
+  it('takes cubes in the order the line passes them, to the right from the bottom', () => {
     const { trips } = dispatch(createGame(level(['000', '010', '000'], [[[0, 8]], [[1, 1]]])), 0)!;
-    // The corner, 8, comes early: taking 7 opens a short step in to it.
-    expect(trips.map((t) => t.cube)).toEqual([7, 6, 8, 3, 0, 1, 2, 5]);
+    expect(trips.map((t) => t.cube)).toEqual([7, 8, 5, 2, 1, 0, 3, 6]);
+  });
+
+  it('clears the whole outline before anything behind it', () => {
+    const { trips } = dispatch(createGame(level(Array(5).fill('00000'), [[[0, 25]]])), 0)!;
+    expect(trips.map((t) => t.cube + 1)).toEqual([
+      23, 24, 25, 20, 15, 10, 5, 4, 3, 2, 1, 6, 11, 16, 21, 22,
+      18, 19, 14, 9, 8, 7, 12, 17,
+      13,
+    ]);
   });
 
   it('takes each cube once, and only cubes of the right color', () => {

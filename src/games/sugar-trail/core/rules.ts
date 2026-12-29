@@ -1,4 +1,4 @@
-import { findReach } from './reach';
+import { cubeDepths, findReach } from './reach';
 import { EMPTY, type ActiveBox, type AntTrip, type GameState, type Level } from './types';
 
 export interface MoveResult {
@@ -49,17 +49,19 @@ function settle(state: GameState): MoveResult {
   const cells = [...state.cells];
   const slots = state.slots.map((s) => (s ? { ...s } : null));
   const byAge = slots.filter((s) => s !== null).sort((a, b) => a.seq - b.seq);
+  // Measured once, so cubes uncovered by this move wait until the rest of the outline is done.
+  const depths = cubeDepths(cells, state.w, state.h);
   const trips: AntTrip[] = [];
 
   for (;;) {
     if (!byAge.some((b) => b.waiting > 0)) break;
-    const nearest = findReach(cells, state.w, state.h);
+    const nearest = findReach(cells, state.w, state.h, depths);
     const box = byAge.find((b) => b.waiting > 0 && nearest.has(b.color));
     if (!box) break;
     const cube = nearest.get(box.color)!;
     cells[cube] = EMPTY;
     box.waiting--;
-    trips.push({ boxId: box.id, color: box.color, cube });
+    trips.push({ boxId: box.id, color: box.color, cube, depth: depths[cube]! });
   }
 
   const remaining = slots.map((s) => (s && s.waiting > 0 ? s : null));

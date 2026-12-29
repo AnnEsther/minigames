@@ -1,4 +1,4 @@
-import { findReach } from './reach';
+import { cubeDepths, findReach } from './reach';
 import { createRng, randomInt, shuffle, type Rng } from '../../../shared/rng';
 import { canDispatch, createGame, dispatch } from './rules';
 import { EMPTY, QUEUE_COUNT, SLOT_COUNT, type Box, type GameState, type Level, type Picture } from './types';
@@ -55,24 +55,7 @@ function splitIntoBoxes(picture: Picture, boxSize: number, rng: Rng): Box[] {
 /** How many cubes deep each color sits on average, counted from the outside. */
 export function colorDepths(picture: Picture): Map<number, number> {
   const { w, h, cells } = picture;
-  const depth = new Array<number>(cells.length).fill(Infinity);
-  // Repeated sweeps settle quickly because depths only ever drop.
-  for (let changed = true; changed;) {
-    changed = false;
-    for (let i = 0; i < cells.length; i++) {
-      const x = i % w;
-      const y = (i - x) / w;
-      const around = Math.min(
-        x > 0 ? depth[i - 1]! : 0, x < w - 1 ? depth[i + 1]! : 0,
-        y > 0 ? depth[i - w]! : 0, y < h - 1 ? depth[i + w]! : 0,
-      );
-      const next = around + (cells[i] === EMPTY ? 0 : 1);
-      if (next < depth[i]!) {
-        depth[i] = next;
-        changed = true;
-      }
-    }
-  }
+  const depth = cubeDepths(cells, w, h);
   const totals = new Map<number, number>();
   cells.forEach((c, i) => c !== EMPTY && totals.set(c, (totals.get(c) ?? 0) + depth[i]!));
   for (const [color, count] of countColors(cells)) totals.set(color, totals.get(color)! / count);

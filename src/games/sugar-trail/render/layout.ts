@@ -27,7 +27,7 @@ export function createLayout(landscape: boolean): Layout {
   const lastZ = queueZ + (VISIBLE_BOXES - 1) * ROW + 0.8;
   return {
     landscape,
-    hill: (lapEnd) => new Vector3(lapEnd.x + 0.85, 0, BOARD / 2 + 0.7),
+    hill: (lapEnd) => new Vector3(lapEnd.x - 0.85, 0, BOARD / 2 + 0.7),
     slot: (i, count) => {
       // Extra slots squeeze in rather than widening the tray.
       const step = Math.min(COLUMN, (COLUMN * QUEUE_COUNT) / count);

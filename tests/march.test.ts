@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAP, MarchPlanner, type March } from '../src/games/sugar-trail/core/march';
+import { GAP, MarchPlanner, nextCrew, type March } from '../src/games/sugar-trail/core/march';
 import { lapCells } from '../src/games/sugar-trail/core/reach';
 import { createGame, dispatch } from '../src/games/sugar-trail/core/rules';
 import { EMPTY, type Level } from '../src/games/sugar-trail/core/types';
@@ -16,7 +16,7 @@ function marchLevel(level: Level): { cube: number; march: March }[] {
     const result = dispatch(state, q)!;
     const waiting = [...result.trips];
     while (waiting.length) {
-      const crew = waiting.filter((t) => t.boxId === waiting[0]!.boxId);
+      const crew = nextCrew(waiting);
       const march = planner.plan(crew.map((t) => t.cube), 0);
       const trip = crew[march.index]!;
       waiting.splice(waiting.indexOf(trip), 1);
@@ -28,13 +28,19 @@ function marchLevel(level: Level): { cube: number; march: March }[] {
 }
 
 describe('the line of ants', () => {
-  it('goes clockwise around the whole border, one step at a time', () => {
+  it('finishes one layer of a box before starting the next', () => {
+    const trip = (boxId: number, cube: number, depth: number) => ({ boxId, color: 0, cube, depth });
+    const crew = nextCrew([trip(1, 5, 1), trip(2, 9, 1), trip(1, 6, 1), trip(1, 7, 2), trip(1, 8, 1)]);
+    expect(crew.map((t) => t.cube)).toEqual([5, 6]);
+  });
+
+  it('goes around the whole border, one step at a time', () => {
     const lap = [...lapCells(3, 2)];
     expect(lap).toHaveLength(14);
     expect(new Set(lap).size).toBe(14);
-    // Starts below the middle column, first step to the left, ends just right of the start.
-    expect(lap.slice(0, 2)).toEqual([17, 16]);
-    expect(lap.at(-1)).toBe(18);
+    // Starts below the middle column, first step to the right, ends just left of the start.
+    expect(lap.slice(0, 2)).toEqual([17, 18]);
+    expect(lap.at(-1)).toBe(16);
   });
 
   it.each(levels.map((l) => [l.name, l] as const))('%s: evenly spaced, one direction, never touching', (_, packed) => {

@@ -3,7 +3,7 @@ import {
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, Vector3, WebGLRenderer, type Material,
 } from 'three';
 import { TABLE_WOOD } from '../../../shared/wood';
-import { MarchPlanner } from '../core/march';
+import { MarchPlanner, nextCrew } from '../core/march';
 import { lapCells } from '../core/reach';
 import { EMPTY, type AntTrip, type GameState, type Level } from '../core/types';
 import { BOARD, createLayout, fitCamera, VISIBLE_BOXES, type Layout } from './layout';
@@ -285,8 +285,7 @@ export class Stage {
 
   /** Give the next ant its whole walk: slot, once around the border with a step in to its cube, anthill. */
   private lineUp(): void {
-    // One box at a time, so each color marches together. Its ants may swap cubes to keep the line even.
-    const crew = this.waiting.filter((t) => t.boxId === this.waiting[0]!.boxId);
+    const crew = nextCrew(this.waiting);
     const view = this.boxes.get(crew[0]!.boxId)!;
     const lap = lapCells(this.level.w, this.level.h);
     const first = this.paddedPosition(lap[0]!);

@@ -54,4 +54,6 @@ export interface AntTrip {
   color: number;
   /** Cube index in `cells`. */
   cube: number;
+  /** How deep the cube sat when the move was made; 1 is the outline. */
+  depth: number;
 }
