@@ -9,11 +9,12 @@ export const VISIBLE_BOXES = 3;
 
 export interface Layout {
   landscape: boolean;
-  hill: Vector3;
+  /** The anthill, just off the board from where the lap ends. */
+  hill(lapEnd: Vector3): Vector3;
   slot(index: number, count: number): Vector3;
   queue(queue: number, row: number): Vector3;
-  /** Floor points an ant passes between its slot and the board gate, avoiding the picture. */
-  approach(slot: Vector3): Vector3[];
+  /** Floor points from a slot to where the lap starts. All slots share one lane, so ants join into one line. */
+  approach(slot: Vector3, lapStart: Vector3): Vector3[];
   bounds: Box3;
 }
 
@@ -21,21 +22,28 @@ export function createLayout(landscape: boolean): Layout {
   const centerX = landscape ? 11.4 : 0;
   const slotZ = landscape ? -2.4 : 7.9;
   const queueZ = slotZ + 2.1;
-  const hill = new Vector3(0, 0, BOARD / 2 + 0.55);
+  /** The lane runs between the anthill and the boxes. */
+  const laneZ = BOARD / 2 + 1.65;
   const lastZ = queueZ + (VISIBLE_BOXES - 1) * ROW + 0.8;
   return {
     landscape,
-    hill,
+    hill: (lapEnd) => new Vector3(lapEnd.x + 0.85, 0, BOARD / 2 + 0.7),
     slot: (i, count) => {
       // Extra slots squeeze in rather than widening the tray.
       const step = Math.min(COLUMN, (COLUMN * QUEUE_COUNT) / count);
       return new Vector3(centerX + (i - (count - 1) / 2) * step, 0, slotZ);
     },
     queue: (q, row) => new Vector3(centerX + (q - (QUEUE_COUNT - 1) / 2) * COLUMN, 0, queueZ + row * ROW),
-    approach: (slot) => (landscape ? [new Vector3(5.9, 0, slot.z - 0.2), new Vector3(5.9, 0, hill.z)] : []),
+    approach: (slot, start) => {
+      const from = new Vector3(slot.x, 0, slot.z);
+      if (!landscape) return [from, new Vector3(slot.x, 0, laneZ), new Vector3(start.x, 0, laneZ)];
+      // Out over the back of the tray, down between the boards, then along the front.
+      const [behind, between] = [slot.z - 1.35, 5.75];
+      return [from, new Vector3(slot.x, 0, behind), new Vector3(between, 0, behind), new Vector3(between, 0, laneZ), new Vector3(start.x, 0, laneZ)];
+    },
     bounds: new Box3(
       new Vector3(-BOARD / 2, 0, -BOARD / 2),
-      landscape ? new Vector3(centerX + BOARD / 2, 0.8, 6.4) : new Vector3(BOARD / 2, 0.8, lastZ),
+      landscape ? new Vector3(centerX + BOARD / 2, 0.8, 7) : new Vector3(BOARD / 2, 0.8, lastZ),
     ),
   };
 }

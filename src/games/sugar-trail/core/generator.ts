@@ -89,7 +89,7 @@ function findWinningOrder(picture: Picture, boxes: Box[], slots: number, trickin
   const order: Box[] = [];
   let state = createGame({ ...picture, queues: [[]], slots, solution: [] });
   while (state.status === 'playing') {
-    const { nearest } = findReach(state.cells, state.w, state.h);
+    const nearest = findReach(state.cells, state.w, state.h);
     const blocked = pool.filter((b) => !nearest.has(b.color));
     const useful = pool.filter((b) => nearest.has(b.color));
     const free = state.slots.filter((s) => s === null).length;
@@ -140,7 +140,7 @@ export function measureWinRate(level: Level, plays: number, seed = 1): number {
     let state: GameState = createGame(level);
     while (state.status === 'playing') {
       const options = [...state.queues.keys()].filter((q) => canDispatch(state, q));
-      const { nearest } = findReach(state.cells, state.w, state.h);
+      const nearest = findReach(state.cells, state.w, state.h);
       const useful = options.filter((q) => nearest.has(state.queues[q]![0]!.color));
       const from = useful.length && rng() < 0.8 ? useful : options;
       state = dispatch(state, from[randomInt(rng, from.length)]!)!.state;

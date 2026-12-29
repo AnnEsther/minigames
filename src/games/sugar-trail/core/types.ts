@@ -54,6 +54,4 @@ export interface AntTrip {
   color: number;
   /** Cube index in `cells`. */
   cube: number;
-  /** Padded-grid cells from the gate to the cell beside the cube. */
-  path: number[];
 }

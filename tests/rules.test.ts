@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { gateIndex, paddedIndex } from '../src/games/sugar-trail/core/reach';
 import { addSlot, createGame, dispatch } from '../src/games/sugar-trail/core/rules';
 import { EMPTY, type GameState, type Level } from '../src/games/sugar-trail/core/types';
 
@@ -30,8 +29,6 @@ describe('reaching sugar', () => {
   it('walks around the picture to a cube on the far side', () => {
     const { trips } = dispatch(createGame(level(['010', '000', '000'], [[[1, 1]]])), 0)!;
     expect(trips[0]!.cube).toBe(1);
-    expect(trips[0]!.path[0]).toBe(gateIndex(3, 3));
-    expect(trips[0]!.path.at(-1)).toBe(paddedIndex(1, -1, 3));
   });
 
   it('never squeezes diagonally between cubes', () => {
@@ -42,18 +39,19 @@ describe('reaching sugar', () => {
     expect(gap.trips).toEqual([]);
   });
 
-  it('only walks through cells that were already clear', () => {
+  it('takes cubes in the order the line passes them, clockwise from the bottom', () => {
+    const { trips } = dispatch(createGame(level(['000', '010', '000'], [[[0, 8]], [[1, 1]]])), 0)!;
+    // The corner, 8, comes early: taking 7 opens a short step in to it.
+    expect(trips.map((t) => t.cube)).toEqual([7, 6, 8, 3, 0, 1, 2, 5]);
+  });
+
+  it('takes each cube once, and only cubes of the right color', () => {
     const lv = level(['0101', '1010', '0101', '1010'], [[[0, 8]], [[1, 8]]]);
     let state = createGame(lv);
     for (const q of [0, 1]) {
       const cells = [...state.cells];
       const result = dispatch(state, q)!;
       for (const trip of result.trips) {
-        trip.path.forEach((p, i) => {
-          const x = (p % 6) - 1, y = Math.floor(p / 6) - 1;
-          if (x >= 0 && y >= 0 && x < 4 && y < 4) expect(cells[y * 4 + x]).toBe(EMPTY);
-          if (i) expect([1, 6]).toContain(Math.abs(p - trip.path[i - 1]!));
-        });
         expect(cells[trip.cube]).toBe(trip.color);
         cells[trip.cube] = EMPTY;
       }

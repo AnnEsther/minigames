@@ -7,73 +7,71 @@ import { EMPTY } from './types';
 
 export const paddedIndex = (x: number, y: number, w: number): number => (y + 1) * (w + 2) + x + 1;
 
-/** Where ants enter the board: middle of the border below the picture. */
-export const gateIndex = (w: number, h: number): number => paddedIndex(w >> 1, h, w);
+const laps = new Map<string, Int32Array>();
 
-export interface ReachableCube {
-  cube: number;
-  /** Padded cell the ant stands on to take the cube. */
-  from: number;
-}
-
-export interface Reach {
-  /** Nearest reachable cube for each color, if any. */
-  nearest: Map<number, ReachableCube>;
-  /** Breadth-first parent of each visited padded cell; -1 when not visited. */
-  parent: Int32Array;
+/**
+ * The border cells in walking order: clockwise from the middle of the bottom edge, all the way round,
+ * ending just right of the start. Ants only ever walk the border in this direction.
+ */
+export function lapCells(w: number, h: number): Int32Array {
+  const key = `${w}x${h}`;
+  let lap = laps.get(key);
+  if (!lap) {
+    const cells: number[] = [];
+    const start = w >> 1;
+    for (let x = start; x > -1; x--) cells.push(paddedIndex(x, h, w));
+    for (let y = h; y > -1; y--) cells.push(paddedIndex(-1, y, w));
+    for (let x = -1; x < w; x++) cells.push(paddedIndex(x, -1, w));
+    for (let y = -1; y < h; y++) cells.push(paddedIndex(w, y, w));
+    for (let x = w; x > start; x--) cells.push(paddedIndex(x, h, w));
+    lap = Int32Array.from(cells);
+    laps.set(key, lap);
+  }
+  return lap;
 }
 
 /**
- * Breadth-first walk from the gate. Cells are visited nearest first and neighbours in a fixed order,
- * so the first cube met of each color is its nearest one and ties always break the same way.
- * With `wanted`, stops as soon as that color is found; other colors may then be missing.
+ * The cube of each color that an ant gets to first, for colors that can be reached at all. Ants follow
+ * the border and step inside at the nearest point, so distance is: along the lap, then straight in.
+ * Ties go to the lower cube index, so the same picture always gives the same answer.
  */
-export function findReach(cells: readonly number[], w: number, h: number, wanted = EMPTY): Reach {
+export function findReach(cells: readonly number[], w: number, h: number): Map<number, number> {
   const pw = w + 2;
-  const ph = h + 2;
-  const parent = new Int32Array(pw * ph).fill(-1);
-  const nearest = new Map<number, ReachableCube>();
-  const gate = gateIndex(w, h);
-  const queue = new Int32Array(pw * ph);
-  let head = 0;
+  const lap = lapCells(w, h);
+  const cost = new Int32Array(pw * (h + 2)).fill(-1);
+  const queue = new Int32Array(cost.length);
+  const nearest = new Map<number, number>();
+  const best = new Map<number, number>();
   let tail = 0;
-  parent[gate] = gate;
-  queue[tail++] = gate;
-
-  while (head < tail) {
-    const p = queue[head++]!;
+  for (const p of lap) {
+    cost[p] = tail;
+    queue[tail++] = p;
+  }
+  // All border cells start the search together, so each inside cell is entered from its nearest edge.
+  for (let head = 0; head < tail; head++) {
+    const p = queue[head]!;
     const px = p % pw;
     const py = (p - px) / pw;
+    const next = cost[p]! + 1;
     for (let d = 0; d < 4; d++) {
       const nx = px + (d === 1 ? -1 : d === 2 ? 1 : 0);
       const ny = py + (d === 0 ? -1 : d === 3 ? 1 : 0);
-      if (nx < 0 || ny < 0 || nx >= pw || ny >= ph) continue;
-      const n = ny * pw + nx;
-      if (parent[n] !== -1) continue;
-      const inPicture = nx > 0 && ny > 0 && nx <= w && ny <= h;
-      if (inPicture) {
-        const cube = (ny - 1) * w + nx - 1;
-        const color = cells[cube]!;
-        if (color !== EMPTY) {
-          if (!nearest.has(color)) nearest.set(color, { cube, from: p });
-          if (color === wanted) return { nearest, parent };
-          continue;
-        }
+      if (nx < 1 || ny < 1 || nx > w || ny > h) continue;
+      const cube = (ny - 1) * w + nx - 1;
+      const color = cells[cube]!;
+      if (color === EMPTY) {
+        const n = ny * pw + nx;
+        if (cost[n] !== -1) continue;
+        cost[n] = next;
+        queue[tail++] = n;
+        continue;
       }
-      parent[n] = p;
-      queue[tail++] = n;
+      const known = best.get(color) ?? Infinity;
+      if (next < known || (next === known && cube < nearest.get(color)!)) {
+        best.set(color, next);
+        nearest.set(color, cube);
+      }
     }
   }
-  return { nearest, parent };
-}
-
-/** Gate-to-cell path, following the breadth-first parents. */
-export function tracePath(parent: Int32Array, to: number): number[] {
-  const path = [to];
-  let p = to;
-  while (parent[p] !== p) {
-    p = parent[p]!;
-    path.push(p);
-  }
-  return path.reverse();
+  return nearest;
 }

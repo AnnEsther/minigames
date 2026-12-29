@@ -1,4 +1,4 @@
-import { findReach, tracePath } from './reach';
+import { findReach } from './reach';
 import { EMPTY, type ActiveBox, type AntTrip, type GameState, type Level } from './types';
 
 export interface MoveResult {
@@ -52,15 +52,14 @@ function settle(state: GameState): MoveResult {
   const trips: AntTrip[] = [];
 
   for (;;) {
-    const oldest = byAge.find((b) => b.waiting > 0);
-    if (!oldest) break;
-    const { nearest, parent } = findReach(cells, state.w, state.h, oldest.color);
+    if (!byAge.some((b) => b.waiting > 0)) break;
+    const nearest = findReach(cells, state.w, state.h);
     const box = byAge.find((b) => b.waiting > 0 && nearest.has(b.color));
     if (!box) break;
-    const target = nearest.get(box.color)!;
-    cells[target.cube] = EMPTY;
+    const cube = nearest.get(box.color)!;
+    cells[cube] = EMPTY;
     box.waiting--;
-    trips.push({ boxId: box.id, color: box.color, cube: target.cube, path: tracePath(parent, target.from) });
+    trips.push({ boxId: box.id, color: box.color, cube });
   }
 
   const remaining = slots.map((s) => (s && s.waiting > 0 ? s : null));

@@ -40,7 +40,7 @@ if (process.send) {
     });
     worker.on('exit', (code) => (code ? fail(new Error(`Worker stopped with code ${code}`)) : done()));
   })));
-  // Easiest first; smaller pictures first among equals. Ids, not positions, are what progress is saved under.
-  levels.sort((a, b) => b.winRate - a.winRate || a.cells.length - b.cells.length);
+  // Every level has a bigger picture than the one before. Ids, not positions, are what progress is saved under.
+  levels.sort((a, b) => a.w - b.w);
   writeFileSync(file, `[\n${levels.map((l) => JSON.stringify(l)).join(',\n')}\n]\n`);
 }

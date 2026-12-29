@@ -139,8 +139,8 @@ export class Garden {
         // Tall plants in front of a board would hide it, so they keep further away on that side.
         if (Math.abs(x - p.x) < s.x / 2 + room && z > p.z - s.z / 2 - room && z < p.z + s.z / 2 + room * 3) return false;
       }
-      if (layout.landscape) return !(x > -1.4 && x < 7 && z > -3.6 && z < 6.8);
-      return !(Math.abs(x) < 3.2 && z > 4 && z < 8);
+      if (layout.landscape) return !((x > -1.4 && x < 6.8 && z > -4.6 && z < 7.6) || (x > 5 && x < 16.6 && z > -4.6 && z < 0));
+      return !(Math.abs(x) < 5.2 && z > 4 && z < 8);
     };
     const spot = (room: number): Vector3 | null => {
       for (let i = 0; i < 40; i++) {

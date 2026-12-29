@@ -13,6 +13,10 @@ describe('built-in levels', () => {
     expect(levels).toHaveLength(20);
   });
 
+  it('makes every picture bigger than the one before', () => {
+    levels.forEach((l, i) => i && expect(l.w).toBeGreaterThan(levels[i - 1]!.w));
+  });
+
   it.each(levels.map((l) => [l.name, l] as const))('%s can be won', (_, packed) => {
     const level = unpackLevel(packed);
     const ants = new Map<number, number>();

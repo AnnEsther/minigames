@@ -3,15 +3,22 @@ import {
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, Vector3, WebGLRenderer, type Material,
 } from 'three';
 import { TABLE_WOOD } from '../../../shared/wood';
-import { gateIndex } from '../core/reach';
+import { MarchPlanner } from '../core/march';
+import { lapCells } from '../core/reach';
 import { EMPTY, type AntTrip, type GameState, type Level } from '../core/types';
 import { BOARD, createLayout, fitCamera, VISIBLE_BOXES, type Layout } from './layout';
 import { antGeometry, antMaterial, BoxModel, crateParts, cubeGeometry, glyphMaterial, hillModel, relativeLuminance, sugarMaterial } from './models';
 import { Garden } from './garden';
 
-const MAX_ANTS = 80;
-const RELEASE_GAP = 0.04;
-const BITE_TIME = 0.1;
+const MAX_ANTS = 260;
+/** Walking speed, in world units a second. */
+const SPEED = 12;
+/** Seconds a box takes to land in its slot before its ants set off. */
+const LANDING = 0.28;
+/** Ticks an ant takes to swing a cube onto its back. */
+const LIFT = 1.5;
+/** Ant length in cells. */
+const ANT_SIZE = 1.05;
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const UP = new Vector3(0, 1, 0);
 
@@ -23,19 +30,17 @@ interface BoxView {
   slot: number;
   /** Ants still visibly inside. */
   inside: number;
-  trips: AntTrip[];
-  cooldown: number;
+  /** Clock time from which its ants may leave. */
+  ready: number;
 }
 
 interface Ant {
   trip: AntTrip;
   points: Vector3[];
-  /** Distance along `points` at each point. */
-  marks: number[];
-  travelled: number;
-  phase: 'out' | 'bite' | 'home';
-  timer: number;
-  sway: number;
+  /** Clock time at each point. */
+  times: number[];
+  takeAt: number;
+  phase: 'boxed' | 'out' | 'home';
 }
 
 export interface QueueRect { left: number; top: number; width: number; height: number }
@@ -77,6 +82,12 @@ export class Stage {
   private boxes = new Map<number, BoxView>();
   private ants: Ant[] = [];
   private present: boolean[] = [];
+  /** Trips not yet given a walk, in the order the ants line up. */
+  private waiting: AntTrip[] = [];
+  private planner!: MarchPlanner;
+  /** Time in ticks: the time an ant needs to walk one cell. */
+  private clock = 0;
+  private lastStart = 0;
   private queues: number[][] = [];
   private slotCount = 0;
   private frame = 0;
@@ -133,6 +144,9 @@ export class Stage {
     for (const view of this.boxes.values()) view.model.dispose();
     this.boxes.clear();
     this.ants = [];
+    this.waiting = [];
+    this.clock = this.lastStart = 0;
+    this.planner = new MarchPlanner(this.level.w, this.level.h, state.cells);
     this.present = state.cells.map((c) => c !== EMPTY);
     this.present.forEach((_, i) => this.placeCube(i));
     this.queues = state.queues.map((q) => q.map((b) => b.id));
@@ -148,8 +162,8 @@ export class Stage {
     const view = this.boxes.get(this.queues[queue]!.shift()!)!;
     view.place = 'slot';
     view.slot = slot;
-    view.cooldown = 0.28;
-    for (const trip of trips) this.boxes.get(trip.boxId)!.trips.push(trip);
+    view.ready = this.clock + (LANDING * SPEED) / this.cell;
+    this.waiting.push(...trips);
     this.arrangeBoxes(false);
     this.wake();
   }
@@ -178,9 +192,7 @@ export class Stage {
   }
 
   get busy(): boolean {
-    if (this.ants.length) return true;
-    for (const v of this.boxes.values()) if (v.trips.length) return true;
-    return false;
+    return this.ants.length > 0 || this.waiting.length > 0;
   }
 
   pause(): void {
@@ -222,7 +234,7 @@ export class Stage {
     const model = new BoxModel(this.crate, this.level.palette[color]!, color);
     model.setCount(count, this.options.symbols);
     this.scene.add(model.group);
-    this.boxes.set(id, { id, model, place, slot, inside: count, trips: [], cooldown: 0, target: new Vector3() });
+    this.boxes.set(id, { id, model, place, slot, inside: count, ready: 0, target: new Vector3() });
   }
 
   private arrangeBoxes(jump: boolean): void {
@@ -257,32 +269,46 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  private paddedPosition(p: number, sway: number): Vector3 {
+  private paddedPosition(p: number): Vector3 {
     const { w, h } = this.level;
     const x = (p % (w + 2)) - 1;
     const y = Math.floor(p / (w + 2)) - 1;
-    return new Vector3((x - (w - 1) / 2 + sway) * this.cell, 0, (y - (h - 1) / 2 + sway) * this.cell);
+    return new Vector3((x - (w - 1) / 2) * this.cell, 0, (y - (h - 1) / 2) * this.cell);
   }
 
-  private pathIsClear(path: number[]): boolean {
-    const { w, h } = this.level;
-    return path.every((p) => {
-      const x = (p % (w + 2)) - 1;
-      const y = Math.floor(p / (w + 2)) - 1;
-      return x < 0 || y < 0 || x >= w || y >= h || !this.present[y * w + x];
+  /** Clock times for walking along `points` at the usual speed, arriving at the last one at `end`. */
+  private timesUntil(points: Vector3[], end: number): number[] {
+    const times = [end];
+    for (let i = points.length - 1; i > 0; i--) times.unshift(times[0]! - points[i]!.distanceTo(points[i - 1]!) / this.cell);
+    return times;
+  }
+
+  /** Give the next ant its whole walk: slot, once around the border with a step in to its cube, anthill. */
+  private lineUp(): void {
+    // One box at a time, so each color marches together. Its ants may swap cubes to keep the line even.
+    const crew = this.waiting.filter((t) => t.boxId === this.waiting[0]!.boxId);
+    const view = this.boxes.get(crew[0]!.boxId)!;
+    const lap = lapCells(this.level.w, this.level.h);
+    const first = this.paddedPosition(lap[0]!);
+    const way = [...this.layout.approach(view.target, first), first];
+    const walk = -this.timesUntil(way, 0)[0]!;
+    const march = this.planner.plan(crew.map((t) => t.cube), Math.ceil(Math.max(this.clock, view.ready) + walk));
+    const trip = crew[march.index]!;
+    this.waiting.splice(this.waiting.indexOf(trip), 1);
+    this.lastStart = march.start;
+    const inside = march.cells.map((p) => this.paddedPosition(p));
+    const end = march.start + march.cells.length - 1;
+    const last = inside.at(-1)!;
+    // Straight off the board first: turning at once would brush the ant behind.
+    const off = last.clone().setZ(last.z + this.cell * 1.4);
+    const hill = this.layout.hill(last);
+    this.ants.push({
+      trip,
+      points: [...way.slice(0, -1), ...inside, off, hill],
+      times: [...this.timesUntil(way, march.start).slice(0, -1), ...inside.map((_, i) => march.start + i), end + 1.4, end + 1.4 + off.distanceTo(hill) / this.cell],
+      takeAt: march.start + march.take,
+      phase: 'boxed',
     });
-  }
-
-  private release(view: BoxView): void {
-    const trip = view.trips.shift()!;
-    const sway = (Math.random() - 0.5) * 0.4;
-    const slot = view.model.group.position;
-    const points = [slot.clone().setY(0), ...this.layout.approach(slot), ...trip.path.map((p) => this.paddedPosition(p, sway))];
-    const marks = [0];
-    for (let i = 1; i < points.length; i++) marks.push(marks[i - 1]! + points[i]!.distanceTo(points[i - 1]!));
-    this.ants.push({ trip, points, marks, travelled: 0, phase: 'out', timer: BITE_TIME, sway });
-    view.inside--;
-    view.model.setCount(view.inside, this.options.symbols);
   }
 
   private wake(): void {
@@ -295,10 +321,11 @@ export class Stage {
     this.frame = 0;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    this.clock += (dt * SPEED) / this.cell;
     if (!this.options.calm) this.time.value += dt;
     const moving = this.moveBoxes(dt);
-    this.releaseAnts(dt);
-    this.moveAnts(dt);
+    this.sendAnts();
+    this.moveAnts();
     this.drawAnts();
     this.renderer.render(this.scene, this.camera);
     if (moving || this.busy) this.frame = requestAnimationFrame(this.tick);
@@ -324,50 +351,50 @@ export class Stage {
     return moving;
   }
 
-  private releaseAnts(dt: number): void {
-    for (const view of [...this.boxes.values()]) {
-      if (view.place !== 'slot') continue;
-      view.cooldown -= dt;
-      while (view.cooldown <= 0 && view.trips.length && this.ants.length < MAX_ANTS && this.pathIsClear(view.trips[0]!.path)) {
-        this.release(view);
-        view.cooldown = Math.max(view.cooldown, -dt) + RELEASE_GAP;
-      }
-      if (view.inside === 0) {
-        view.model.dispose();
-        this.boxes.delete(view.id);
-        this.renderer.shadowMap.needsUpdate = true;
-      }
+  /**
+   * Walks are booked further ahead than the longest way from a slot to the picture, or the line would
+   * have holes. A few are booked per frame, which is always faster than the ants leave.
+   */
+  private sendAnts(): void {
+    const ahead = 45 / this.cell;
+    const began = performance.now();
+    for (let i = 0; i < 2 || performance.now() - began < 4; i++) {
+      if (!this.waiting.length || this.ants.length >= MAX_ANTS || this.lastStart > this.clock + ahead) return;
+      this.lineUp();
     }
   }
 
-  private moveAnts(dt: number): void {
-    const step = 12 * dt;
+  private moveAnts(): void {
     this.ants = this.ants.filter((ant) => {
-      const end = ant.marks.at(-1)!;
-      if (ant.phase === 'out') {
-        ant.travelled = Math.min(end, ant.travelled + step);
-        if (ant.travelled === end) ant.phase = 'bite';
-      } else if (ant.phase === 'bite') {
-        ant.timer -= dt;
-        if (ant.timer <= 0) {
-          ant.phase = 'home';
-          this.present[ant.trip.cube] = false;
-          this.placeCube(ant.trip.cube);
-          this.events.bite();
-          // Walk the same cleared path back, but finish in the anthill instead of the box.
-          const gate = ant.trip.path.indexOf(gateIndex(this.level.w, this.level.h));
-          const first = ant.points.length - ant.trip.path.length + gate;
-          ant.points = [this.layout.hill.clone(), ...ant.points.slice(first)];
-          ant.marks = [0];
-          for (let i = 1; i < ant.points.length; i++) ant.marks.push(ant.marks[i - 1]! + ant.points[i]!.distanceTo(ant.points[i - 1]!));
-          ant.travelled = ant.marks.at(-1)!;
-        }
-      } else {
-        ant.travelled -= step;
-        if (ant.travelled <= 0) return false;
+      if (ant.phase === 'boxed' && this.clock >= ant.times[0]!) {
+        ant.phase = 'out';
+        this.leaveBox(this.boxes.get(ant.trip.boxId)!);
       }
-      return true;
+      if (ant.phase === 'out' && this.clock >= ant.takeAt) {
+        ant.phase = 'home';
+        this.present[ant.trip.cube] = false;
+        this.placeCube(ant.trip.cube);
+        this.events.bite();
+      }
+      return this.clock < ant.times.at(-1)!;
     });
+  }
+
+  private leaveBox(view: BoxView): void {
+    view.inside--;
+    view.model.setCount(view.inside, this.options.symbols);
+    if (view.inside > 0) return;
+    view.model.dispose();
+    this.boxes.delete(view.id);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  private positionAt(ant: Ant, time: number, out: Vector3): Vector3 {
+    const { points, times } = ant;
+    let i = 1;
+    while (i < times.length - 1 && times[i]! < time) i++;
+    const share = (time - times[i - 1]!) / (times[i]! - times[i - 1]! || 1);
+    return out.lerpVectors(points[i - 1]!, points[i]!, Math.min(1, Math.max(0, share)));
   }
 
   private drawAnts(): void {
@@ -375,30 +402,34 @@ export class Stage {
     const turn = new Quaternion();
     const position = new Vector3();
     const ahead = new Vector3();
-    const size = Math.max(0.42, this.cell * 0.95);
+    const behind = new Vector3();
+    const load = new Vector3();
+    // Ants walk two cells apart and pass each other one cell apart, so this size never touches.
+    const size = this.cell * ANT_SIZE;
     const scale = new Vector3(size, size, size);
-    const load = Math.min(this.cell, size) * 0.62;
-    const cargoScale = new Vector3(load, load, load);
+    const cargoScale = new Vector3();
+    let shown = 0;
     let carried = 0;
-    this.ants.forEach((ant, i) => {
-      let s = 1;
-      while (s < ant.marks.length - 1 && ant.marks[s]! < ant.travelled) s++;
-      const a = ant.points[s - 1]!;
-      const b = ant.points[s] ?? a;
-      const span = (ant.marks[s] ?? 0) - ant.marks[s - 1]! || 1;
-      position.lerpVectors(a, b, (ant.travelled - ant.marks[s - 1]!) / span);
-      if (ant.phase === 'bite') ahead.copy(this.cubePosition(ant.trip.cube)).sub(position);
-      else ahead.subVectors(b, a).multiplyScalar(ant.phase === 'home' ? -1 : 1);
+    for (const ant of this.ants) {
+      if (ant.phase === 'boxed') continue;
+      this.positionAt(ant, this.clock, position);
+      // Looking a little ahead and behind rounds off the turns.
+      this.positionAt(ant, this.clock + 0.3, ahead).sub(this.positionAt(ant, this.clock - 0.3, behind));
+      if (ahead.lengthSq() < 1e-6) this.positionAt(ant, this.clock + 0.9, ahead).sub(position);
       turn.setFromAxisAngle(UP, Math.atan2(ahead.x, ahead.z));
-      this.antMesh.setMatrixAt(i, matrix.compose(position, turn, scale));
-      this.antMesh.setColorAt(i, this.colors[ant.trip.color]!);
+      this.antMesh.setMatrixAt(shown, matrix.compose(position, turn, scale));
+      this.antMesh.setColorAt(shown++, this.colors[ant.trip.color]!);
       if (ant.phase === 'home') {
-        position.y = size * 0.45 + load * 0.4;
-        this.cargo.setMatrixAt(carried, matrix.compose(position, turn, cargoScale));
+        const lift = Math.min(1, (this.clock - ant.takeAt) / LIFT);
+        const width = this.cell * (1 - 0.45 * lift);
+        position.y = size * 0.42 + width * 0.4;
+        this.cubePosition(ant.trip.cube, load).lerp(position, lift);
+        load.y += Math.sin(lift * Math.PI) * this.cell * 0.8;
+        this.cargo.setMatrixAt(carried, matrix.compose(load, turn, cargoScale.setScalar(width)));
         this.cargo.setColorAt(carried++, this.colors[ant.trip.color]!);
       }
-    });
-    this.antMesh.count = this.ants.length;
+    }
+    this.antMesh.count = shown;
     this.cargo.count = carried;
     for (const mesh of [this.antMesh, this.cargo]) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -413,7 +444,7 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     this.renderer.setSize(width, height);
     this.layout = createLayout(width > height);
-    this.hill.position.copy(this.layout.hill);
+    this.hill.position.copy(this.layout.hill(this.paddedPosition(lapCells(this.level.w, this.level.h).at(-1)!)));
     this.garden.arrange(this.layout);
     fitCamera(this.camera, this.layout, width, height, 72);
     this.fitSun();
