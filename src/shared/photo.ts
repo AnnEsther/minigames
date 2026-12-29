@@ -110,14 +110,18 @@ function setUp(host: HTMLElement, maker: PhotoMaker, source: ImageData, name: st
       build();
     });
   };
-  const size = slider('Resolution', maker.resolution, update);
+  // Each step changes the size by the same share, so small pictures can still be set precisely.
+  const { min, max, start: first } = maker.resolution;
+  const STEPS = 200;
+  const size = slider('Resolution', { min: 0, max: STEPS, start: Math.round((STEPS * Math.log(first / min)) / Math.log(max / min)) }, update);
+  const longest = (): number => Math.round(min * (max / min) ** (Number(size.input.value) / STEPS));
   const shades = slider('Colors', maker.colors, update);
   const title = element('input', 'photo-name');
   Object.assign(title, { type: 'text', maxLength: 40, value: name || 'My picture' });
   title.setAttribute('aria-label', 'Name');
 
   function build(): void {
-    const { w, h } = gridFor(source.width, source.height, Number(size.input.value));
+    const { w, h } = gridFor(source.width, source.height, longest());
     grid = { w, h, ...pickColors(shrink(source.data, source.width, source.height, w, h), Number(shades.input.value), maker.difference) };
     grid = maker.prepare?.(grid) ?? grid;
     const count = grid.cells.filter((c) => c !== BLANK).length;

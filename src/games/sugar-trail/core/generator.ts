@@ -80,15 +80,20 @@ function findWinningOrder(picture: Picture, boxes: Box[], slots: number, trickin
     const free = state.slots.filter((s) => s === null).length;
     const send = (box: Box) => dispatch({ ...state, queues: [[box]] }, 0)!.state;
     let box: Box | undefined;
+    let after: GameState | undefined;
     if (blocked.length && free > 1 && rng() < trickiness) {
       box = blocked.reduce((a, b) => (depths.get(b.color)! > depths.get(a.color)! ? b : a));
     } else {
-      box = useful.find((b) => send(b).status !== 'lost') ?? useful[0] ?? blocked[0];
+      box = useful.find((b) => {
+        const result = send(b);
+        if (result.status !== 'lost') after = result;
+        return after;
+      }) ?? useful[0] ?? blocked[0];
     }
     if (!box) return null;
     pool.splice(pool.indexOf(box), 1);
     order.push(box);
-    state = send(box);
+    state = after ?? send(box);
   }
   return state.status === 'won' && !pool.length ? order : null;
 }

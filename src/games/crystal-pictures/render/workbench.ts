@@ -14,10 +14,13 @@ import { filmMesh, GEM_RADIUS, gemGeometry, gemMaterial, KEY_HEIGHT, lampRoom, M
 const UP = new Vector3(0, 1, 0);
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const MAX_LOOSE = 90;
+/** Pictures with more spots than this draw simpler gems, to stay quick on phones. */
+const MANY = 6000;
 /** Room to the right of the tray for the block of wax. */
 const WAX_SPACE = 3.4;
 const WAX_X = TRAY_WIDTH / 2 + 2.1;
-const MAX_ZOOM = 6;
+/** At full zoom about this many spots fit across the picture's longer side. */
+const CLOSEST = 12;
 
 export interface Point { x: number; y: number }
 
@@ -138,7 +141,7 @@ export class Workbench {
     this.film.visible = filmOn;
 
     const count = picture.cells.length;
-    this.gems = new InstancedMesh(this.gemShape, this.gemPaint, count);
+    this.gems = new InstancedMesh(count > MANY ? gemGeometry(false) : this.gemShape, this.gemPaint, count);
     const shadeShape = new CircleGeometry(GEM_RADIUS * 1.06, 18).rotateX(-Math.PI / 2);
     const shadePaint = new MeshBasicMaterial({ color: '#1a0f08', transparent: true, opacity: 0.34, depthWrite: false });
     this.shades = new InstancedMesh(shadeShape, shadePaint, count);
@@ -165,6 +168,8 @@ export class Workbench {
 
     this.gems.count = this.shades.count = count;
     picture.cells.forEach((_, i) => this.showGem(i));
+    // The first upload sends everything anyway.
+    for (const { instanceMatrix } of [this.gems, this.shades]) instanceMatrix.clearUpdateRanges();
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
     this.resizer.observe(boardArea);
@@ -196,6 +201,10 @@ export class Workbench {
 
   // Changing the view
 
+  private get closest(): number {
+    return Math.max(6, Math.max(this.kit.picture.w, this.kit.picture.h) / CLOSEST);
+  }
+
   get zoomed(): boolean {
     return this.zoom > 1.02;
   }
@@ -203,7 +212,7 @@ export class Workbench {
   /** Magnify around a point on the screen, keeping that point still. */
   zoomBy(factor: number, x: number, y: number): void {
     const before = this.boardPoint(x, y);
-    this.zoom = Math.max(1, Math.min(MAX_ZOOM, this.zoom * factor));
+    this.zoom = Math.max(1, Math.min(this.closest, this.zoom * factor));
     this.placeBoardCamera();
     const after = this.boardPoint(x, y);
     this.panTo(this.center.x + before.x - after.x, this.center.y + before.y - after.y);
@@ -426,7 +435,11 @@ export class Workbench {
       this.shades.setMatrixAt(spot, new Matrix4().makeTranslation(at.x + 0.05, 0.012, at.z + 0.07));
       this.gems.setMatrixAt(spot, new Matrix4().compose(at.setY(0.02 + lift), turn, one));
     }
-    this.gems.instanceMatrix.needsUpdate = this.shades.instanceMatrix.needsUpdate = true;
+    // Sending only what changed matters in pictures with thousands of gems.
+    for (const { instanceMatrix } of [this.gems, this.shades]) {
+      instanceMatrix.addUpdateRange(spot * 16, 16);
+      instanceMatrix.needsUpdate = true;
+    }
   }
 
   private drawTray(): void {

@@ -9,7 +9,8 @@ import { SYMBOLS, UNMARKED, type Picture } from '../core/kit';
 export const GEM_RADIUS = 0.475;
 
 /** A flat-backed rhinestone: a table on top and three rings of facets around it. */
-export function gemGeometry(): BufferGeometry {
+/** `whole` includes the sides below the widest part, which can't be seen on a gem that lies in glue. */
+export function gemGeometry(whole = true): BufferGeometry {
   const random = createRng(12);
   const sides = 8;
   const ring = (radius: number, height: number, shift: number, count = sides): Vector3[] =>
@@ -30,7 +31,7 @@ export function gemGeometry(): BufferGeometry {
     shades.push(shade * 0.8, shade * 0.8, shade * 0.8);
   });
   const glint = (from: number, to: number) => from + random() * (to - from);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; whole && i < 16; i++) {
     const j = (i + 1) % 16;
     facet(0.6, base[i]!, girdle[i]!, girdle[j]!);
     facet(0.6, base[i]!, girdle[j]!, base[j]!);
@@ -90,7 +91,7 @@ export const KEY_HEIGHT = 2.6;
 export function printPicture(picture: Picture): CanvasTexture {
   const { w, h } = picture;
   const wide = w + MARGIN * 2, tall = h + MARGIN + KEY_HEIGHT;
-  const unit = Math.min(84, 3072 / Math.max(wide, tall));
+  const unit = Math.min(84, 4096 / Math.max(wide, tall));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(wide * unit);
   canvas.height = Math.round(tall * unit);

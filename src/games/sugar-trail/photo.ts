@@ -38,13 +38,13 @@ function draw(canvas: HTMLCanvasElement, { w, h, colors, cells }: Grid): void {
 
 export const photoLevel = (progress: Progress, open: (id: string) => void): PhotoMaker => ({
   heading: 'Your picture in sugar',
-  resolution: { min: 10, max: 36, start: 22 },
+  resolution: { min: 10, max: 100, start: 22 },
   colors: { min: 2, max: MAX_COLORS, start: 6 },
   // Ants and boxes must be easy to tell apart by color.
   difference: 0.07,
   prepare: (grid) => tidy(grid, 4),
   draw,
-  describe: (count) => `${count.toLocaleString()} sugar cubes`,
+  describe: (count) => `${count.toLocaleString()} sugar cubes${count > 2500 ? '. Packing the ants can take a minute.' : ''}`,
   privacy: 'Your photo stays on this device. Only the sugar picture is saved.',
   busy: 'Packing the ants…',
   async create({ w, h, colors, cells }, name, stop) {

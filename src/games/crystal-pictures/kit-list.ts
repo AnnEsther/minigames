@@ -9,8 +9,8 @@ import { pictureRevision, type Progress, type SavedKit } from './progress';
 
 /** Draws the picture as gems, faded where none are placed yet. */
 export function drawGems(canvas: HTMLCanvasElement, picture: Picture, saved?: SavedKit): void {
-  const unit = 10;
   const size = Math.max(picture.w, picture.h);
+  const unit = Math.max(4, Math.min(10, 800 / size));
   canvas.width = canvas.height = size * unit;
   const c = canvas.getContext('2d')!;
   const placed = new Set(saved?.gems.map((g) => g[0]));
@@ -25,7 +25,7 @@ export function drawGems(canvas: HTMLCanvasElement, picture: Picture, saved?: Sa
     c.fill();
     c.fillStyle = '#ffffff70';
     c.beginPath();
-    c.arc(x - 1.2, y - 1.4, unit * 0.16, 0, 7);
+    c.arc(x - unit * 0.12, y - unit * 0.14, unit * 0.16, 0, 7);
     c.fill();
   });
 }

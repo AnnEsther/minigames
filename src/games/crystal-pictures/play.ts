@@ -19,8 +19,8 @@ const POUR = 40;
 const REACH = 62;
 const WIDE_PEN = 3;
 /** Milliseconds to hold still over a spot before the gem sticks, after a short pause so passing over does nothing. */
-const HOLD = 550;
-const HOLD_DELAY = 130;
+const HOLD = 275;
+const HOLD_DELAY = 65;
 /** Asked at most once per visit; the browser remembers the answer. */
 let askedForTilt = false;
 
@@ -133,8 +133,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   function refresh(): void {
     count.textContent = `${kit.placed} / ${kit.total}`;
+    const missing = kit.missingCounts();
     bagButtons.forEach((bag, i) => {
-      const left = kit.missing(i).length;
+      const left = missing[i]!;
       bag.lastElementChild!.textContent = left ? String(left) : '✓';
       bag.setAttribute('aria-pressed', String(i === color));
       bag.setAttribute('aria-label', `${SYMBOLS[i]}: ${picture.colors[i]!.name}, ${left} to place`);

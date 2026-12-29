@@ -72,6 +72,15 @@ export class Kit {
     return [...this.picture.cells.keys()].filter((i) => this.picture.cells[i] === color && this.gems[i]?.color !== color);
   }
 
+  /** How many are missing of each color. */
+  missingCounts(): number[] {
+    const counts = this.picture.colors.map(() => 0);
+    this.picture.cells.forEach((color, i) => {
+      if (color !== UNMARKED && this.gems[i]?.color !== color) counts[color]!++;
+    });
+    return counts;
+  }
+
   mistakes(): number[] {
     return [...this.picture.cells.keys()].filter((i) => this.gems[i] && this.gems[i]!.color !== this.picture.cells[i]);
   }
