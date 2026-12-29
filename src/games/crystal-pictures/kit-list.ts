@@ -1,7 +1,8 @@
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
+import { photoCard } from '../../shared/photo';
 import { UNMARKED, type Picture } from './core/kit';
-import { choosePicture } from './photo';
+import { photoKit } from './photo';
 import { pictureRevision, type Progress, type SavedKit } from './progress';
 
 /** Draws the picture as gems, faded where none are placed yet. */
@@ -34,11 +35,7 @@ export async function createKitList(builtIn: Picture[], progress: Progress, cont
   const top = element('header', 'page-top');
   top.append(button('Home', context.exit), element('h1', '', 'Crystal Pictures'), button('Settings', context.openSettings));
   const grid = element('ol', 'picture-grid cp-grid');
-  const add = button('', () => choosePicture(page, progress, context.go), 'picture-card cp-add');
-  add.append(element('span', 'cp-plus', '+'), element('strong', '', 'Use my own picture'), element('small', '', 'Turn a photo into gems'));
-  const first = element('li');
-  first.append(add);
-  grid.append(first);
+  grid.append(photoCard(page, photoKit(progress, context.go), 'Turn a photo into gems'));
   for (const picture of [...own, ...builtIn]) {
     const found = all.get(picture.id);
     const saved = found?.revision === pictureRevision(picture) ? found : undefined;

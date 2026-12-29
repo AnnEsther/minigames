@@ -21,10 +21,12 @@ export const game: GameModule = {
         screen?.close();
         screen = null;
         const index = levels.findIndex((l) => l.id === path);
-        const packed = levels[index];
         const cleared = await progress.cleared();
+        const open = openLevels(levels.map((l) => l.id), cleared);
+        const own = index < 0 && path ? await progress.ownLevel(path) : undefined;
+        const packed = own ?? levels[index];
         // Unknown and still-locked addresses fall back to the list.
-        if (!packed || !openLevels(levels.map((l) => l.id), cleared).has(packed.id)) {
+        if (!packed || (!own && !open.has(packed.id))) {
           const list = await createLevelList(levels, progress, context);
           if (thisRequest === request) host.replaceChildren(list);
           return;
@@ -32,7 +34,7 @@ export const game: GameModule = {
         const saved = await progress.load(packed.id, levelRevision(packed));
         if (thisRequest !== request) return;
         screen = openPlayScreen(host, context, progress, {
-          packed, saved, next: levels[index + 1]?.id ?? null, tutorial: index === 0 && !cleared.has(packed.id),
+          packed, saved, own: !!own, next: own ? null : levels[index + 1]?.id ?? null, tutorial: index === 0 && !cleared.has(packed.id),
         });
         if (document.hidden) screen.pause();
       },

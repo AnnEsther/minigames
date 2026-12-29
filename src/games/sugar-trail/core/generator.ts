@@ -10,6 +10,8 @@ export interface GenerateOptions {
   /** 0 to 1: how often the recorded winning order parks a box that can't eat yet. */
   trickiness?: number;
   slots?: number;
+  /** How many deals to try before giving up. */
+  attempts?: number;
 }
 
 export function countColors(cells: readonly number[]): Map<number, number> {
@@ -25,7 +27,7 @@ export function countColors(cells: readonly number[]): Map<number, number> {
 export function generateLevel(picture: Picture, options: GenerateOptions): Level {
   const slots = options.slots ?? SLOT_COUNT;
   let boxSize = options.boxSize;
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < (options.attempts ?? 60); attempt++) {
     const rng = createRng(options.seed + attempt * 7919);
     if (attempt > 0 && attempt % 20 === 0) boxSize = Math.max(3, Math.round(boxSize * 0.7));
     const easing = 1 - attempt / 60;

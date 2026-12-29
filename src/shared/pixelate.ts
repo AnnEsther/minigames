@@ -1,7 +1,15 @@
-import { createRng } from '../../../shared/rng';
-import { SYMBOLS, UNMARKED, type GemColor } from './kit';
+import { createRng } from './rng';
 
-export const MAX_COLORS = SYMBOLS.length;
+/** A picture made of colored spots, row by row. */
+export interface Grid {
+  w: number;
+  h: number;
+  colors: { name: string; hex: string }[];
+  /** Indexes into `colors`, or BLANK. */
+  cells: number[];
+}
+
+export const BLANK = -1;
 
 type Lab = [number, number, number];
 
@@ -69,8 +77,11 @@ export function shrink(pixels: ArrayLike<number>, fromW: number, fromH: number, 
   return out;
 }
 
-/** Sorts the spots of a small RGBA image into at most `count` gem colors. The same image always gives the same result. */
-export function pickColors(pixels: ArrayLike<number>, count: number): { colors: GemColor[]; cells: number[] } {
+/**
+ * Sorts the spots of a small RGBA image into at most `count` colors, none more alike than `difference`.
+ * The same image always gives the same result.
+ */
+export function pickColors(pixels: ArrayLike<number>, count: number, difference = 0.03): Pick<Grid, 'colors' | 'cells'> {
   const spots: number[] = [];
   const labs: Lab[] = [];
   for (let i = 0; i < pixels.length / 4; i++) {
@@ -78,14 +89,14 @@ export function pickColors(pixels: ArrayLike<number>, count: number): { colors: 
     spots.push(i);
     labs.push(toLab(pixels[i * 4]!, pixels[i * 4 + 1]!, pixels[i * 4 + 2]!));
   }
-  const cells = new Array<number>(pixels.length / 4).fill(UNMARKED);
+  const cells = new Array<number>(pixels.length / 4).fill(BLANK);
   if (!labs.length) return { colors: [], cells };
 
-  // Start from colors far apart from each other, so small but striking areas get a gem of their own.
+  // Start from colors far apart from each other, so small but striking areas get a color of their own.
   const random = createRng(7);
   let centers: Lab[] = [labs[Math.floor(random() * labs.length)]!];
   const gap = labs.map((p) => apart(p, centers[0]!));
-  while (centers.length < Math.min(count, MAX_COLORS)) {
+  while (centers.length < count) {
     let left = random() * gap.reduce((a, b) => a + b, 0);
     if (left <= 0) break;
     let next = gap.findIndex((g) => (left -= g) < 0);
@@ -106,8 +117,8 @@ export function pickColors(pixels: ArrayLike<number>, count: number): { colors: 
     }
     centers = sums.flatMap((s) => (s[3] ? [[s[0]! / s[3]!, s[1]! / s[3]!, s[2]! / s[3]!] as Lab] : []));
   }
-  // Two gems nobody could tell apart are one gem.
-  centers = centers.filter((c, i) => !centers.slice(0, i).some((other) => apart(c, other) < 0.03 ** 2));
+  // Colors too alike to tell apart become one.
+  centers = centers.filter((c, i) => !centers.slice(0, i).some((other) => apart(c, other) < difference ** 2));
 
   const chosen = labs.map(closest);
   const uses = centers.map((_, c) => chosen.filter((x) => x === c).length);
@@ -123,7 +134,50 @@ export function pickColors(pixels: ArrayLike<number>, count: number): { colors: 
   return { colors, cells };
 }
 
-/** Rows and columns for a picture whose longer side is `longest` gems. */
+/**
+ * Blends stray spots into their surroundings, and with them any color used fewer than `rarest` times,
+ * so that a photo becomes clean areas of color.
+ */
+export function tidy(grid: Grid, rarest: number): Grid {
+  const { w, h } = grid;
+  let cells = [...grid.cells];
+  const uses = (color: number): number => cells.filter((c) => c === color).length;
+  /** The color most common around a spot, ignoring colors in `skip`; or its own if there is none. */
+  const surrounding = (i: number, skip: ReadonlySet<number>): { color: number; same: number } => {
+    const x = i % w, y = Math.floor(i / w);
+    const votes = new Map<number, number>();
+    let same = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const c = cells[ny * w + nx]!;
+        if (c === cells[i]) same++;
+        // Sides count for more than corners.
+        if (c !== BLANK && !skip.has(c)) votes.set(c, (votes.get(c) ?? 0) + (dx && dy ? 1 : 2));
+      }
+    }
+    const best = [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    return { color: best?.[0] ?? cells[i]!, same };
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    cells = cells.map((c, i) => {
+      if (c === BLANK) return c;
+      const { color, same } = surrounding(i, new Set());
+      return same < 2 ? color : c;
+    });
+  }
+  const rare = new Set(grid.colors.map((_, c) => c).filter((c) => uses(c) < rarest));
+  if (rare.size < grid.colors.length) {
+    for (let pass = 0; pass < w + h && cells.some((c) => rare.has(c)); pass++) {
+      cells = cells.map((c, i) => (rare.has(c) ? surrounding(i, rare).color : c));
+    }
+  }
+  const kept = grid.colors.map((_, c) => c).filter((c) => cells.includes(c));
+  return { w, h, colors: kept.map((c) => grid.colors[c]!), cells: cells.map((c) => (c === BLANK ? BLANK : kept.indexOf(c))) };
+}
+
+/** Rows and columns for a picture whose longer side is `longest` spots. */
 export function gridFor(width: number, height: number, longest: number): { w: number; h: number } {
   const scale = longest / Math.max(width, height);
   return { w: Math.max(6, Math.round(width * scale)), h: Math.max(6, Math.round(height * scale)) };

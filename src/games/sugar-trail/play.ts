@@ -18,6 +18,8 @@ export interface PlayOptions {
   /** Id of the level after this one. */
   next: string | null;
   tutorial: boolean;
+  /** Made from the player's own photo. */
+  own: boolean;
 }
 
 export interface PlayScreen {
@@ -185,6 +187,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       button('Keep playing', closeDialog),
       button('Restart level', restart),
       button('Settings', context.openSettings),
+      ...(options.own ? [button('Delete this picture', () => openDialog('Delete this picture?', `This removes ${level.name} from your levels. It can't be undone.`, [
+        button('Keep it', closeDialog), button('Delete it', () => void progress.removeLevel(level.id).then(() => context.go(''))),
+      ]))] : []),
       button('All levels', () => context.go('')),
     ]);
   }
@@ -193,7 +198,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     resultShown = true;
     if (state.status === 'won') {
       sound.win();
-      openDialog('All cleared!', next ? `You finished ${level.name}.` : `You finished ${level.name}, the last picture.`, [
+      openDialog('All cleared!', next || options.own ? `You finished ${level.name}.` : `You finished ${level.name}, the last picture.`, [
         ...(next ? [button('Next level', () => context.go(next))] : []),
         button('Play again', restart),
         button('All levels', () => context.go('')),

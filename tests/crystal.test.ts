@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Kit, SYMBOLS, UNMARKED, type Picture } from '../src/games/crystal-pictures/core/kit';
-import { gridFor, MAX_COLORS, pickColors, shrink } from '../src/games/crystal-pictures/core/pixelate';
+import { gridFor, pickColors, shrink } from '../src/shared/pixelate';
 import { pullOnScreen } from '../src/games/crystal-pictures/core/tilt';
 import { GROOVE_STEP, Tray, TRAY_HEIGHT, TRAY_WIDTH } from '../src/games/crystal-pictures/core/tray';
 import { pictures } from '../src/games/crystal-pictures/pictures';
@@ -159,12 +159,12 @@ describe('own pictures', () => {
   it('gives every color a use, a symbol and its own name, the same way each time', () => {
     const random = createRng(9);
     const noise = image(60, 72, () => [random() * 255, random() * 255, random() * 255, 255]);
-    const { colors, cells } = pickColors(noise, 99);
-    expect(colors).toHaveLength(MAX_COLORS);
+    const { colors, cells } = pickColors(noise, SYMBOLS.length);
+    expect(colors).toHaveLength(SYMBOLS.length);
     expect(new Set(colors.map((c) => c.name)).size).toBe(colors.length);
     expect(new Set(cells).size).toBe(colors.length);
     expect(new Set(SYMBOLS).size).toBe(SYMBOLS.length);
-    expect(pickColors(noise, 99)).toEqual({ colors, cells });
+    expect(pickColors(noise, SYMBOLS.length)).toEqual({ colors, cells });
   });
 
   it('copes with an empty image', () => {
