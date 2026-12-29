@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  background: #f6e7cf; color: #3b2a1e;
+  font-family: ui-rounded, "Segoe UI", system-ui, sans-serif;
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+}
+h1, h2, p { margin: 0; }
+:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
+
+.page {
+  max-width: 48rem; margin: 0 auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+}
+.page > p { margin: .75rem 0 1.25rem; }
+.page-top { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.25rem; }
+.page-top h1 { flex: 1; font-size: 1.6rem; }
+.home-list { display: grid; gap: 1rem; }
+.home-card {
+  display: grid; gap: .25rem; padding: 1.25rem; border-radius: 1rem;
+  background: #fffaf1; color: inherit; text-decoration: none; box-shadow: 0 2px 0 #dcc49f;
+}
+.home-card strong { font-size: 1.25rem; }
+
+.button {
+  min-height: 2.75rem; padding: 0 .8rem; border: 0; border-radius: .75rem; white-space: nowrap;
+  background: #fffaf1; color: #3b2a1e; font: inherit; font-size: .9rem; font-weight: 600;
+  cursor: pointer; box-shadow: 0 2px 0 #d3b88e;
+}
+.button:active { transform: translateY(1px); box-shadow: 0 1px 0 #d3b88e; }
+.button:disabled { opacity: .45; cursor: default; }
+
+.dialog {
+  width: min(22rem, 90vw); padding: 1.5rem; border: 0; border-radius: 1.25rem;
+  background: #fffaf1; color: inherit; text-align: center;
+}
+.dialog::backdrop { background: #3b2a1e66; }
+.dialog p { margin-top: .5rem; }
+.dialog .actions { display: grid; gap: .6rem; margin-top: 1.25rem; }
+.dialog .button { width: 100%; background: #f3dfbb; }
+.dialog .button.primary { background: #c8372d; color: #fff; box-shadow: 0 2px 0 #8f231c; }
+.settings { margin: 1rem 0 1.25rem; text-align: left; }
+.setting { display: flex; align-items: center; gap: 1rem; min-height: 3.25rem; cursor: pointer; }
+.setting span { flex: 1; font-weight: 600; }
+.setting small { display: block; font-weight: 400; }
+.setting input { width: 1.5rem; height: 1.5rem; accent-color: #c8372d; }
