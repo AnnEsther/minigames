@@ -39,7 +39,6 @@ export async function createPuzzleList(progress: Progress, context: GameContext)
     const game = games.get(id);
     const records = Object.entries(bests.get(id) ?? {});
     const total = game ? game.cols * game.rows : 0;
-    const joined = Math.max(0, ...(game?.groups.map((g) => (g.pieces.length > 1 ? g.pieces.length : 0)) ?? []));
     const playing = !!game && !game.finished;
     const card = button('', async () => {
       if (playing) return context.go(id);
@@ -49,7 +48,7 @@ export async function createPuzzleList(progress: Progress, context: GameContext)
     card.classList.toggle('picture-done', !playing && records.length > 0);
     const canvas = element('canvas');
     draw(canvas);
-    card.append(canvas, element('strong', '', name), element('small', '', playing ? `${joined} of ${total} joined` : records.length ? 'Finished' : ''));
+    card.append(canvas, element('strong', '', name), element('small', '', playing ? `${game.placed ?? 0} of ${total} in place` : records.length ? 'Finished' : ''));
     if (records.length) {
       const [pieces, seconds] = records.at(-1)!;
       card.append(element('small', '', `Best ${formatTime(seconds)} for ${pieces} pieces`));

@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Cut, planCut } from '../src/games/jigsaw/core/cut';
+import { Drawers, DRAWERS } from '../src/games/jigsaw/core/drawers';
 import { Pile } from '../src/games/jigsaw/core/pile';
 import { Puzzle } from '../src/games/jigsaw/core/puzzle';
 
@@ -61,7 +62,8 @@ describe('locking', () => {
     at(puzzle, 0, 2, 2);
     at(puzzle, 1, 3, 2);
     at(puzzle, 4, 2.1, 3.1);
-    expect(puzzle.joined).toBe(3);
+    expect(puzzle.groupAt(0)!.pieces).toHaveLength(3);
+    expect(puzzle.placed).toBe(0);
     expect(at(puzzle, 5, 3.1, 2.9)).toHaveLength(2);
     puzzle.drop(puzzle.groupAt(5)!, 3, 1.5);
     expect(puzzle.groupAt(0)).toMatchObject({ x: 3, y: 1.5 });
@@ -94,6 +96,57 @@ describe('locking', () => {
     expect(puzzle.isDone).toBe(true);
     const again = new Puzzle(puzzle.cut, [...puzzle.groups.values()]);
     expect(again.isDone).toBe(true);
+  });
+});
+
+describe('the frame', () => {
+  const put = (puzzle: Puzzle, piece: number, dx = 0, dy = 0) => puzzle.drop(puzzle.take(piece, 0, 0), puzzle.home.x + dx, puzzle.home.y + dy);
+
+  it('holds pieces put down where they belong, even without a neighbour', () => {
+    const puzzle = new Puzzle(new Cut(4, 3, 1));
+    expect(put(puzzle, 0, 0.1, -0.1)).toEqual([]);
+    expect(puzzle.groupAt(0)).toMatchObject({ ...puzzle.home, fixed: true });
+    put(puzzle, 11, 0.2);
+    expect(puzzle.placed).toBe(2);
+    expect(puzzle.groupAt(11)).toBe(puzzle.groupAt(0));
+    expect(put(puzzle, 1, 0.1)).toEqual([[1, 0]]);
+  });
+
+  it('leaves pieces in the wrong place loose, on top of the fixed ones', () => {
+    const puzzle = new Puzzle(new Cut(4, 3, 1));
+    put(puzzle, 0);
+    put(puzzle, 6, 0.6);
+    put(puzzle, 7, 0.6);
+    expect(puzzle.placed).toBe(1);
+    const loose = puzzle.groupAt(6)!;
+    expect(loose).toMatchObject({ fixed: false, pieces: [6, 7] });
+    puzzle.drop(loose, puzzle.home.x - 1.9, puzzle.home.y - 1);
+    expect(loose.fixed).toBe(false);
+    expect(puzzle.layers().get(loose)).toBe(1);
+    expect(puzzle.layers().get(puzzle.fixed!)).toBe(0);
+    puzzle.drop(loose, puzzle.home.x + 0.1, puzzle.home.y);
+    expect(puzzle.placed).toBe(3);
+  });
+
+  it('is remembered by position alone', () => {
+    const puzzle = new Puzzle(new Cut(4, 3, 1));
+    for (const piece of [0, 5, 11]) put(puzzle, piece);
+    put(puzzle, 3, -1);
+    const again = new Puzzle(puzzle.cut, [...puzzle.groups.values()]);
+    expect([again.placed, again.groups.size]).toEqual([3, 2]);
+  });
+});
+
+describe('drawers', () => {
+  it('keep every piece in one place, in the order given', () => {
+    const drawers = new Drawers([[1, 2, 3]]);
+    expect(drawers.lists).toHaveLength(DRAWERS);
+    drawers.put(3, { drawer: 0, index: 0 });
+    drawers.put(2, { drawer: 4, index: 0 });
+    expect([drawers.lists[0], drawers.lists[4]]).toEqual([[3, 1], [2]]);
+    expect(drawers.find(1)).toEqual({ drawer: 0, index: 1 });
+    drawers.remove(1);
+    expect(drawers.find(1)).toBeNull();
   });
 });
 

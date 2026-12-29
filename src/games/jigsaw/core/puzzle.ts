@@ -8,26 +8,31 @@ export interface Group {
   pieces: number[];
   /** Among parts of the same size, higher ones were put down later and lie on top. */
   order: number;
+  /** Lies where it belongs in the picture, so it can't be moved any more. There is at most one such part. */
+  fixed: boolean;
 }
 
-/** How far off, in pieces, two matching pieces may be put down and still lock. */
+/** How far off, in pieces, a piece may be put down and still lock, to its neighbour or to its place in the frame. */
 export const REACH = 0.28;
 
-/** Which pieces lie where on the mat and which are locked together. Pieces in no group are still in the pile. */
+/** Which pieces lie where on the mat and which are locked. Pieces in no group are in the pile or a drawer. */
 export class Puzzle {
   readonly groups = new Map<number, Group>();
   /** Size of the mat, in pieces. */
   readonly width: number;
   readonly height: number;
+  /** Where the top left piece belongs. */
+  readonly home: { readonly x: number; readonly y: number };
   private readonly groupOf: (Group | null)[];
   private nextId = 0;
   private nextOrder = 0;
 
-  constructor(readonly cut: Cut, groups: readonly Omit<Group, 'id' | 'order'>[] = []) {
+  constructor(readonly cut: Cut, groups: readonly Omit<Group, 'id' | 'order' | 'fixed'>[] = []) {
     this.width = cut.cols * 1.3 + 1.4;
     this.height = cut.rows * 1.3 + 1.4;
+    this.home = { x: (this.width - cut.cols + 1) / 2, y: (this.height - cut.rows + 1) / 2 };
     this.groupOf = new Array<Group | null>(cut.count).fill(null);
-    for (const { x, y, pieces } of groups) this.add(x, y, [...pieces]);
+    for (const { x, y, pieces } of groups) this.settle(this.add(x, y, [...pieces]), []);
   }
 
   groupAt(piece: number): Group | null {
@@ -38,9 +43,15 @@ export class Puzzle {
     return this.groups.size === 1 && [...this.groups.values()][0]!.pieces.length === this.cut.count;
   }
 
-  /** The largest number of pieces joined so far. */
-  get joined(): number {
-    return Math.max(0, ...[...this.groups.values()].map((g) => (g.pieces.length > 1 ? g.pieces.length : 0)));
+  /** The part that lies where it belongs. Its pieces need not touch each other. */
+  get fixed(): Group | null {
+    for (const group of this.groups.values()) if (group.fixed) return group;
+    return null;
+  }
+
+  /** The number of pieces that lie where they belong. */
+  get placed(): number {
+    return this.fixed?.pieces.length ?? 0;
   }
 
   isOnMat(x: number, y: number): boolean {
@@ -53,7 +64,7 @@ export class Puzzle {
     return this.groupOf[piece] ?? this.add(x - col, y - row, [piece]);
   }
 
-  /** Puts a single piece back in the pile. */
+  /** Takes a single piece off the mat. */
   putBack(group: Group): void {
     if (group.pieces.length !== 1) return;
     this.groupOf[group.pieces[0]!] = null;
@@ -67,13 +78,21 @@ export class Puzzle {
     group.order = this.nextOrder++;
     this.keepOnMat(group);
     const joins: [number, number][] = [];
+    this.settle(group, joins);
+    return joins;
+  }
+
+  /** Locks a part to everything it fits, and to the frame if it lies where it belongs. */
+  private settle(group: Group, joins: [number, number][]): void {
     let moved = group;
     for (;;) {
-      const match = this.findMatch(moved);
-      if (match === null) break;
-      const other = this.groupOf[match]!;
+      const home = Math.hypot(moved.x - this.home.x, moved.y - this.home.y) < REACH;
+      const { fixed } = this;
+      if (home && !fixed) Object.assign(moved, this.home, { fixed: true });
+      const other = home && fixed && fixed !== moved ? fixed : this.findMatch(moved);
+      if (!other) break;
       // The smaller part slides into place, so a big finished part never jumps.
-      const [stays, comes] = other.pieces.length >= moved.pieces.length ? [other, moved] : [moved, other];
+      const [stays, comes] = other.fixed || (!moved.fixed && other.pieces.length >= moved.pieces.length) ? [other, moved] : [moved, other];
       for (const piece of comes.pieces) {
         for (const n of this.cut.neighbours(piece)) if (this.groupOf[n] === stays) joins.push([piece, n]);
       }
@@ -84,14 +103,13 @@ export class Puzzle {
       moved = stays;
     }
     this.keepOnMat(moved);
-    return joins;
   }
 
   /** How many layers of other pieces each group rests on. Smaller parts lie on larger ones, so nothing gets lost underneath. */
   layers(): Map<Group, number> {
     const spots = new Map<string, { x: number; y: number; group: Group }[]>();
     const layers = new Map<Group, number>();
-    for (const group of [...this.groups.values()].sort((a, b) => b.pieces.length - a.pieces.length || a.order - b.order)) {
+    for (const group of [...this.groups.values()].sort((a, b) => Number(b.fixed) - Number(a.fixed) || b.pieces.length - a.pieces.length || a.order - b.order)) {
       let layer = 0;
       const mine: { x: number; y: number; group: Group }[] = group.pieces.map((piece) => {
         const { col, row } = this.cut.place(piece);
@@ -119,15 +137,15 @@ export class Puzzle {
   }
 
   private add(x: number, y: number, pieces: number[]): Group {
-    const group: Group = { id: this.nextId++, x, y, pieces, order: this.nextOrder++ };
+    const group: Group = { id: this.nextId++, x, y, pieces, order: this.nextOrder++, fixed: false };
     this.groups.set(group.id, group);
     for (const piece of pieces) this.groupOf[piece] = group;
     return group;
   }
 
-  /** A piece of another group that belongs beside this one and lies there closely enough, or null. */
-  private findMatch(group: Group): number | null {
-    let best: number | null = null;
+  /** The nearest part that belongs beside this one and lies there closely enough. */
+  private findMatch(group: Group): Group | null {
+    let best: Group | null = null;
     let nearest = REACH;
     for (const piece of group.pieces) {
       for (const n of this.cut.neighbours(piece)) {
@@ -135,7 +153,7 @@ export class Puzzle {
         if (!other || other === group) continue;
         // Groups that fit together have the same origin.
         const off = Math.hypot(other.x - group.x, other.y - group.y);
-        if (off < nearest) [best, nearest] = [n, off];
+        if (off < nearest) [best, nearest] = [other, off];
       }
     }
     return best;

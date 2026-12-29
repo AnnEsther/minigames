@@ -1,6 +1,6 @@
 import {
   AmbientLight, BatchedMesh, CanvasTexture, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, Matrix4, PCFShadowMap,
-  PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Intersection, type Texture,
+  PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, Sphere, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Intersection, type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createRng } from '../../../shared/rng';
@@ -31,6 +31,7 @@ export class Table {
   private readonly pieces: BatchedMesh;
   private readonly textures: Texture[] = [];
   private readonly mat: Mesh;
+  private readonly cut: Cut;
   private readonly resizer: ResizeObserver;
   private readonly at: Vector3[] = [];
   private readonly turn: Quaternion[] = [];
@@ -56,6 +57,7 @@ export class Table {
     /** Called before each frame. Returns whether another one is needed. */
     private readonly onFrame: (dt: number) => boolean, private readonly onLayout: () => void,
   ) {
+    this.cut = cut;
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -80,6 +82,8 @@ export class Table {
     this.pieces.castShadow = this.pieces.receiveShadow = true;
     this.pieces.frustumCulled = false;
     this.pieces.sortObjects = false;
+    // Otherwise the area searched for touches is measured once, around the pile, and pieces moved out of it can't be picked up.
+    this.pieces.boundingSphere = new Sphere(new Vector3(), Infinity);
     shapes.forEach((shape, i) => {
       this.pieces.addInstance(this.pieces.addGeometry(shape));
       shape.dispose();
@@ -114,7 +118,7 @@ export class Table {
   }
 
   /** The piece on top at a point on the screen, or -1. Looks around a little, as fingers are not precise. */
-  pieceAt(x: number, y: number, reach: number): number {
+  pieceAt(x: number, y: number, reach: number, counts: (piece: number) => boolean = () => true): number {
     const ray = new Raycaster();
     const r = this.area.getBoundingClientRect();
     for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -122,7 +126,8 @@ export class Table {
       const hits: Intersection[] = [];
       this.pieces.raycast(ray, hits);
       hits.sort((a, b) => a.distance - b.distance);
-      if (hits[0]?.batchId !== undefined) return hits[0].batchId;
+      const hit = hits.find((h) => counts(h.batchId!));
+      if (hit) return hit.batchId!;
     }
     return -1;
   }
@@ -140,17 +145,33 @@ export class Table {
   placeOnMat(piece: number, x: number, y: number, height: number, now = false): void {
     this.goalAt[piece]!.set(this.matAt.x + x, height + THICK / 2 + 0.05, this.matAt.z + y);
     this.goalTurn[piece]!.copy(FLAT);
-    if (now) this.snap(piece);
+    if (this.reveal(piece) || now) this.snap(piece);
     else this.gliding.add(piece);
     this.wake();
   }
 
   /** Shows a piece exactly where it is in the pile. */
   placeInPile(piece: number, p: Pose): void {
+    this.reveal(piece);
     this.gliding.delete(piece);
     this.goalAt[piece]!.set(this.pileAt.x + p.x, p.y, this.pileAt.z + p.z);
     this.goalTurn[piece]!.set(p.qx, p.qy, p.qz, p.qw);
     this.snap(piece);
+  }
+
+  /** Takes a piece off the table. It shows again as soon as it is given a place. */
+  hide(piece: number): void {
+    if (!this.pieces.getVisibleAt(piece)) return;
+    this.gliding.delete(piece);
+    this.pieces.setVisibleAt(piece, false);
+    this.wake();
+  }
+
+  /** Returns whether the piece was hidden. */
+  private reveal(piece: number): boolean {
+    if (this.pieces.getVisibleAt(piece)) return false;
+    this.pieces.setVisibleAt(piece, true);
+    return true;
   }
 
   /** Where a piece is now, as seen from the pile. */
@@ -314,6 +335,8 @@ export class Table {
     const beside = { width: w + pile + GAP * 3, height: Math.max(h, pile) + GAP * 2 };
     const scale = (e: { width: number; height: number }): number => Math.min(width / e.width, height / e.height);
     const stacked = scale(below) >= scale(beside);
+    const height0 = this.renderedHeight, distance = this.fit / this.zoom, wasZoomed = this.zoomed;
+    const seen = { x: this.center.x - this.matAt.x, y: this.center.y - this.matAt.z };
     this.extent = stacked ? below : beside;
     this.matAt.set(stacked ? -w / 2 : -this.extent.width / 2 + GAP, 0, stacked ? -this.extent.height / 2 + GAP : -h / 2);
     this.pileAt.set(stacked ? -pile / 2 : this.extent.width / 2 - GAP - pile, 0, stacked ? this.extent.height / 2 - GAP - pile : -pile / 2);
@@ -322,7 +345,12 @@ export class Table {
     this.zoom = 1;
     this.center.copy(this.middle);
     this.fit = this.fitDistance();
-    this.placeCamera();
+    this.renderedHeight = height;
+    // Opening a drawer changes the size too, and must not lose the place someone zoomed in on.
+    if (wasZoomed && height0) {
+      this.zoom = Math.max(1, this.fit / ((distance * height) / height0));
+      this.panTo(this.matAt.x + seen.x, this.matAt.z + seen.y);
+    } else this.placeCamera();
     const reach = Math.hypot(this.extent.width, this.extent.height) / 2 + 1;
     const lens = this.sun.shadow.camera;
     lens.left = lens.bottom = -reach;
@@ -332,8 +360,11 @@ export class Table {
     lens.updateProjectionMatrix();
     this.sun.position.set(-reach * 0.7, reach * 2.2, -reach * 0.75);
     this.onLayout();
+    // Changing the size empties the canvas, so fill it before it is seen.
+    this.renderer.render(this.scene, this.camera);
     this.wake();
   }
+  private renderedHeight = 0;
 
   /** The nearest the camera can be with everything in view. */
   private fitDistance(): number {
@@ -352,7 +383,7 @@ export class Table {
     return high;
   }
 
-  /** A felt mat with stitching along its edge. */
+  /** A felt mat with stitching along its edge and a frame where the picture belongs. */
   private matModel(): Mesh {
     const { matWidth: w, matHeight: h } = this.size;
     const unit = 1400 / Math.max(w, h);
@@ -375,6 +406,14 @@ export class Table {
     c.lineWidth = 4;
     c.setLineDash([16, 11]);
     c.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+    const { cols, rows } = this.cut;
+    const frame = [((w - cols) / 2) * unit, ((h - rows) / 2) * unit, cols * unit, rows * unit] as const;
+    c.fillStyle = '#1c281c3d';
+    c.fillRect(...frame);
+    c.setLineDash([]);
+    c.strokeStyle = '#f7efd9';
+    c.lineWidth = Math.max(3, unit * 0.06);
+    c.strokeRect(...frame);
     const felt = new CanvasTexture(canvas);
     this.textures.push(felt);
     felt.colorSpace = SRGBColorSpace;

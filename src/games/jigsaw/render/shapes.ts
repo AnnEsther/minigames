@@ -48,6 +48,34 @@ export function pieceGeometry(cut: Cut, piece: number): BufferGeometry {
   return geometry;
 }
 
+/** Draws one loose piece, seen from above. */
+export function drawPiece(canvas: HTMLCanvasElement, picture: HTMLCanvasElement, cut: Cut, piece: number): void {
+  const size = 128, scale = size / 1.64;
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d')!;
+  const { col, row } = cut.place(piece);
+  const shape = new Path2D();
+  for (const p of cut.outline(piece)) shape.lineTo(size / 2 + p.x * scale, size / 2 + p.y * scale);
+  shape.closePath();
+  c.save();
+  c.shadowColor = '#1c1008a0';
+  c.shadowBlur = 5;
+  c.shadowOffsetY = 3;
+  c.fillStyle = '#b7a589';
+  c.fill(shape);
+  c.restore();
+  c.save();
+  c.clip(shape);
+  const unit = Math.min(picture.width / cut.cols, picture.height / cut.rows);
+  const left = (picture.width - unit * cut.cols) / 2, top = (picture.height - unit * cut.rows) / 2;
+  const across = size / scale;
+  c.drawImage(picture, left + (col + 0.5 - across / 2) * unit, top + (row + 0.5 - across / 2) * unit, across * unit, across * unit, 0, 0, size, size);
+  c.restore();
+  c.strokeStyle = '#ffffff70';
+  c.lineWidth = 1.5;
+  c.stroke(shape);
+}
+
 /** Draws the cuts over a flat picture, for the preview. */
 export function drawCuts(c: CanvasRenderingContext2D, cut: Cut, width: number, height: number): void {
   const x = width / cut.cols, y = height / cut.rows;

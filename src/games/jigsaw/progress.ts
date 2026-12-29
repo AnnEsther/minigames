@@ -12,6 +12,10 @@ export interface SavedPuzzle {
   groups: { x: number; y: number; pieces: number[] }[];
   /** The pile: [piece, x, y, z, and its rotation]. Pieces on neither list still have to be poured. */
   pile: number[][];
+  /** Pieces sorted into each drawer. Missing in puzzles begun before there were drawers. */
+  drawers?: readonly number[][];
+  /** Number of pieces that lie where they belong. */
+  placed?: number;
   seconds: number;
   finished: boolean;
 }
