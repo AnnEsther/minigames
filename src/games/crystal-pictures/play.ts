@@ -1,3 +1,4 @@
+import { formatTime, PlayClock } from '../../shared/clock';
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
 import { createRng } from '../../shared/rng';
@@ -5,7 +6,8 @@ import { settings } from '../../shared/settings';
 import { sound } from '../../shared/sound';
 import { keepStorage } from '../../shared/storage';
 import { Kit, SYMBOLS, type Picture } from './core/kit';
-import { pullOnScreen } from './core/tilt';
+import { ACCURACY_GOAL, score, starText, timeGoal, type Result } from './core/score';
+import { pullOnScreen, TrayLean } from './core/tilt';
 import { Tray } from './core/tray';
 import { packGems, pictureRevision, unpackGems, type Progress, type SavedKit } from './progress';
 import { Workbench } from './render/workbench';
@@ -22,6 +24,9 @@ const HOLD_DELAY = 130;
 /** Asked at most once per visit; the browser remembers the answer. */
 let askedForTilt = false;
 
+const WAX_HELP = `The pen has no grip of its own: a dab of pink wax on its tip makes gems cling to it. Each gem takes a little wax along, so after about ${WAX} gems the tip is bare. Tap the block of wax beside the tray to dip the pen again. The bar under the block shows how much is left.`;
+const GLUE_HELP = 'The picture itself is covered in much stronger glue, which is what the film protected. When you hold a gem in place, the glue wins over the wax and the pen comes away empty. The glue never runs out, and a gem lifted off with the tweezers can be replaced.';
+
 export interface PlayScreen {
   pause(): void;
   resume(): void;
@@ -36,14 +41,18 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   let wax = saved?.wax ?? WAX;
   let peeled = saved?.peeled ?? false;
   let finished = saved?.finished ?? false;
+  let wrong = saved?.wrong ?? kit.mistakes().length;
   let holding = 0;
   let saveTimer = 0;
   let hintTimer = 0;
+  let deleted = false;
 
   const root = element('div', 'game-root cp-root');
   const bar = element('header', 'game-bar');
   const count = element('span', 'cp-count');
-  const title = element('h1', '', picture.name);
+  const title = element('div', 'game-title');
+  const time = element('span', 'game-time');
+  title.append(element('h1', '', picture.name), time);
   bar.append(button('Kits', () => context.go('')), title, count, button('Menu', openMenu));
   const hint = element('p', 'game-hint');
   hint.setAttribute('role', 'status');
@@ -75,9 +84,17 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     return bag;
   });
   root.append(bar, hint, boardArea, bags, trayArea, tools, ring, dialog);
+  const waxGauge = element('div', 'cp-wax');
+  const waxLevel = element('span', 'cp-wax-level');
+  waxLevel.append(element('span'));
+  waxGauge.append('Wax', waxLevel);
+  waxGauge.setAttribute('role', 'img');
+  trayArea.append(waxGauge);
   host.replaceChildren(root);
 
   const bench = new Workbench(root, boardArea, trayArea, kit, tray, () => settings.value.calm, !peeled);
+  // A kit begun before there was a clock is counted as if it went at the pace of the goal.
+  const clock = new PlayClock(saved?.seconds ?? timeGoal(kit.placed), () => peeled && !finished && color >= 0, (s) => (time.textContent = formatTime(s)), saveSoon);
   if (color >= 0 && !finished) fillTray();
   refresh();
   if (!peeled) say('Tap the picture to peel off its protective film.', true);
@@ -92,7 +109,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     area.addEventListener('contextmenu', stop);
   }
   boardArea.addEventListener('wheel', onWheel, { passive: false });
-  window.addEventListener('deviceorientation', onTilt);
+  startSensors();
   root.addEventListener('click', askForTilt);
 
   // Saving and messages
@@ -100,7 +117,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   function saveNow(): Promise<void> {
     clearTimeout(saveTimer);
     saveTimer = 0;
-    return progress.save(picture.id, { revision: pictureRevision(picture), gems: packGems(kit), color, wax, peeled, finished });
+    return progress.save(picture.id, { revision: pictureRevision(picture), gems: packGems(kit), color, wax, peeled, finished, seconds: clock.seconds, wrong });
   }
 
   /** Placing gems is quick, so several changes are saved together. */
@@ -133,6 +150,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     hand.color = picture.colors[color]?.hex ?? '#fff';
     hand.wax = wax / WAX;
     bench.looseColor = hand.color;
+    waxLevel.firstElementChild!.setAttribute('style', `width: ${hand.wax * 100}%`);
+    waxGauge.classList.toggle('cp-wax-low', wax < 6);
+    waxGauge.setAttribute('aria-label', `Wax on the pen: ${Math.round(hand.wax * 100)}%`);
     bench.wake();
   }
 
@@ -192,7 +212,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     }
     if (!wax) {
       bench.dab();
-      return say('The pen has lost its grip. Press it into the pink wax.');
+      say('The pen has lost its grip. Press it into the pink wax.');
+      void progress.firstTime('wax').then((first) => first && root.isConnected && !dialog.open && openDialog('Out of wax', WAX_HELP, [button('Got it', () => dialog.close())]));
+      return;
     }
     const gems = tray.under(at.x, at.y, bench.hand.tips);
     bench.dab();
@@ -273,7 +295,10 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     let kept = 0;
     for (const at of over) {
       const { spot } = at;
-      if (spot >= 0 && kit.place(spot, color, at.x - Math.floor(at.x) - 0.5, at.y - Math.floor(at.y) - 0.5, random() * 6.28)) done.push(spot);
+      if (spot >= 0 && kit.place(spot, color, at.x - Math.floor(at.x) - 0.5, at.y - Math.floor(at.y) - 0.5, random() * 6.28)) {
+        done.push(spot);
+        if (picture.cells[spot] !== color) wrong++;
+      }
       else kept++;
     }
     bench.aim([]);
@@ -316,8 +341,10 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   }
 
   function finish(): void {
+    const result = score(kit.total, wrong, clock.seconds);
     finished = true;
     holding = 0;
+    const recorded = progress.record(picture.id, result);
     void saveNow();
     keepStorage();
     refresh();
@@ -326,12 +353,31 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     bench.celebrate();
     sound.win();
     say('');
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
+      const record = await recorded;
       if (!root.isConnected || !finished) return;
-      openDialog('Finished!', `All ${kit.total} gems are in place. Move across the picture to see it sparkle.`, [
+      openDialog('Finished!', resultView(result, record), [
         button('Admire it', () => dialog.close()), button('All kits', () => context.go('')),
       ]);
     }, settings.value.calm ? 300 : 3800);
+  }
+
+  function resultView(result: Result, record: Result): HTMLElement[] {
+    const stars = element('p', 'stars cp-stars', starText(result.stars));
+    stars.setAttribute('role', 'img');
+    stars.setAttribute('aria-label', `${result.stars} of 3 stars`);
+    const list = element('ul', 'cp-result');
+    const goals: [boolean, string, string][] = [
+      [true, 'Finished', `${kit.total} gems`],
+      [result.accuracy >= ACCURACY_GOAL, `Accuracy ${result.accuracy}%`, `Goal ${ACCURACY_GOAL}%`],
+      [result.seconds <= timeGoal(kit.total), `Time ${formatTime(result.seconds)}`, `Goal ${formatTime(timeGoal(kit.total))}`],
+    ];
+    for (const [met, what, goal] of goals) {
+      const row = element('li');
+      row.append(element('span', 'stars', met ? '★' : '☆'), element('strong', '', what), element('span', '', goal));
+      list.append(row);
+    }
+    return [stars, list, element('p', '', record.seconds < result.seconds ? `Your best time is ${formatTime(record.seconds)}.` : 'This is your best time so far.')];
   }
 
   // Tools
@@ -362,6 +408,8 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   let moved = 0;
   /** Whether the device reports its tilt, which then moves the light instead of the pointer. */
   let tilting = false;
+  const trayLean = new TrayLean();
+  let lastShake = 0;
 
   function stop(e: Event): void {
     e.preventDefault();
@@ -473,39 +521,65 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   function onTilt(e: DeviceOrientationEvent): void {
     if (e.gamma === null || e.beta === null) return;
     tilting = !settings.value.calm;
-    bench.lean(tilting ? pullOnScreen(e.beta, e.gamma, screen.orientation?.angle ?? 0) : { x: 0, y: 0.5 });
+    if (!tilting) return bench.lean({ x: 0, y: 0.5 }, { x: 0, y: 0 });
+    const pull = pullOnScreen(e.beta, e.gamma, screen.orientation?.angle ?? 0);
+    bench.lean(pull, trayLean.update(pull, performance.now()));
+  }
+
+  /** Shaking the phone shakes the tray. */
+  function onMotion(e: DeviceMotionEvent): void {
+    const { x, y, z } = e.acceleration ?? {};
+    const now = performance.now();
+    if (Math.hypot(x ?? 0, y ?? 0, z ?? 0) < 14 || now - lastShake < 700 || color < 0 || finished || dialog.open) return;
+    lastShake = now;
+    shakeTray();
+  }
+
+  function startSensors(): void {
+    window.addEventListener('deviceorientation', onTilt);
+    window.addEventListener('devicemotion', onMotion);
+  }
+
+  function stopSensors(): void {
+    window.removeEventListener('deviceorientation', onTilt);
+    window.removeEventListener('devicemotion', onMotion);
   }
 
   /** iPhones and iPads share their tilt only after asking, and only in answer to a tap. */
   function askForTilt(): void {
-    const { requestPermission } = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
-    if (askedForTilt || settings.value.calm || !requestPermission) return;
+    type Asking = { requestPermission?: () => Promise<string> };
+    const [tilt, motion] = [window.DeviceOrientationEvent, window.DeviceMotionEvent] as unknown as (Asking | undefined)[];
+    if (askedForTilt || settings.value.calm || !tilt?.requestPermission) return;
     askedForTilt = true;
-    requestPermission.call(DeviceOrientationEvent).then((answer) => {
-      if (answer !== 'granted' || !root.isConnected) return;
-      window.removeEventListener('deviceorientation', onTilt);
-      window.addEventListener('deviceorientation', onTilt);
-    }, () => undefined);
+    // One question covers both, as long as both are requested by the same tap.
+    void Promise.allSettled([tilt.requestPermission(), motion?.requestPermission?.()]).then(() => {
+      if (!root.isConnected) return;
+      stopSensors();
+      startSensors();
+    });
   }
 
   // Dialogs
 
-  function openDialog(heading: string, text: string, actions: HTMLButtonElement[]): void {
+  function openDialog(heading: string, body: string | HTMLElement[], actions: HTMLButtonElement[]): void {
     const list = element('div', 'actions');
     actions[0]!.classList.add('primary');
     list.append(...actions);
-    dialog.replaceChildren(element('h2', '', heading), ...(text ? [element('p', '', text)] : []), list);
+    dialog.replaceChildren(element('h2', '', heading), ...(typeof body !== 'string' ? body : body ? [element('p', '', body)] : []), list);
     if (!dialog.open) dialog.showModal();
   }
 
   function openMenu(): void {
     openDialog(picture.name, '', [
       button('Keep going', () => dialog.close()),
-      button('How it works', () => openDialog('How it works',
-        'Each symbol on the picture belongs to one bag. Tap a bag to fill the tray, touch a gem to pick it up, then hold it over its symbol until the ring fills. Tap the same bag again to see where its gems go. Pinch or scroll to magnify. Tilt your phone to slide the gems and make the picture sparkle.',
-        [button('Got it', () => dialog.close())])),
+      button('How it works', () => openDialog('How it works', [
+        element('p', '', 'Each symbol on the picture belongs to one bag. Tap a bag to fill the tray, touch a gem to pick it up, then hold it over its symbol until the ring fills. Tap the same bag again to see where its gems go. Pinch or scroll to magnify. Tilt your phone to slide the gems and make the picture sparkle.'),
+        element('h3', '', 'Wax and glue'), element('p', '', WAX_HELP), element('p', '', GLUE_HELP),
+        element('h3', '', 'Stars'),
+        element('p', '', `One for finishing, one for an accuracy of ${ACCURACY_GOAL}% or better, and one for finishing within ${formatTime(timeGoal(kit.total))}. Every gem stuck on the wrong symbol lowers your accuracy, even if you replace it. The clock stops while the menu is open or you take a break.`),
+      ], [button('Got it', () => dialog.close())])),
       button('Settings', context.openSettings),
-      button('Start this picture over', () => openDialog('Start over?', `This takes all ${kit.placed} gems off ${picture.name}. It can't be undone.`, [
+      button('Start this picture over', () => openDialog('Start over?', `This takes all ${kit.placed} gems off ${picture.name} and sets the clock back to zero. It can't be undone. Your best result stays.`, [
         button('Keep my gems', () => dialog.close()), button('Take them off', startOver),
       ])),
       ...(picture.id.startsWith('my-') ? [button('Delete this picture', () => openDialog('Delete this picture?', `This removes ${picture.name} and its ${kit.placed} placed gems. It can't be undone.`, [
@@ -518,6 +592,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   async function deletePicture(): Promise<void> {
     clearTimeout(saveTimer);
     saveTimer = 0;
+    deleted = true;
     await progress.removePicture(picture.id);
     context.go('');
   }
@@ -526,7 +601,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     dialog.close();
     for (let i = 0; i < picture.cells.length; i++) if (kit.lift(i)) bench.showGem(i);
     holding = 0;
+    wrong = 0;
     finished = false;
+    clock.reset();
     refresh();
     void saveNow();
   }
@@ -534,17 +611,18 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   return {
     pause() {
       cancelHold();
-      if (saveTimer) void saveNow();
+      if (!deleted && (saveTimer || (peeled && !finished))) void saveNow();
       bench.pause();
     },
     resume: () => bench.resume(),
     async close() {
       clearTimeout(hintTimer);
       cancelHold();
-      window.removeEventListener('deviceorientation', onTilt);
+      stopSensors();
       bench.dispose();
       root.remove();
-      if (saveTimer) await saveNow();
+      if (!deleted && (saveTimer || (peeled && !finished))) await saveNow();
+      clock.stop();
     },
   };
 }

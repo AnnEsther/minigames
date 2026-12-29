@@ -1,6 +1,8 @@
+import { formatTime } from '../../shared/clock';
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
 import { photoCard } from '../../shared/photo';
+import { starText } from './core/score';
 import { UNMARKED, type Picture } from './core/kit';
 import { photoKit } from './photo';
 import { pictureRevision, type Progress, type SavedKit } from './progress';
@@ -29,7 +31,7 @@ export function drawGems(canvas: HTMLCanvasElement, picture: Picture, saved?: Sa
 }
 
 export async function createKitList(builtIn: Picture[], progress: Progress, context: GameContext): Promise<HTMLElement> {
-  const [all, own] = await Promise.all([progress.all(), progress.ownPictures()]);
+  const [all, own, bests] = await Promise.all([progress.all(), progress.ownPictures(), progress.bests()]);
   const page = element('main', 'picture-list');
   const inner = element('div', 'page');
   const top = element('header', 'page-top');
@@ -47,6 +49,13 @@ export async function createKitList(builtIn: Picture[], progress: Progress, cont
     const canvas = element('canvas');
     drawGems(canvas, picture, saved);
     card.append(canvas, element('strong', '', picture.name), element('small', '', note));
+    const record = bests.get(picture.id);
+    if (record) {
+      const stars = element('small', 'stars', starText(record.stars));
+      stars.setAttribute('role', 'img');
+      stars.setAttribute('aria-label', `${record.stars} of 3 stars`);
+      card.append(stars, element('small', '', `Best ${formatTime(record.seconds)} · ${record.accuracy}%`));
+    }
     item.append(card);
     grid.append(item);
   }

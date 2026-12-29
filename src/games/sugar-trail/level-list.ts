@@ -1,3 +1,4 @@
+import { formatTime } from '../../shared/clock';
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
 import { photoCard } from '../../shared/photo';
@@ -20,7 +21,7 @@ function thumbnail(level: PackedLevel): HTMLCanvasElement {
 }
 
 export async function createLevelList(levels: PackedLevel[], progress: Progress, context: GameContext): Promise<HTMLElement> {
-  const [cleared, unfinished, own] = await Promise.all([progress.cleared(), progress.unfinished(), progress.ownLevels()]);
+  const [cleared, unfinished, own, bests] = await Promise.all([progress.cleared(), progress.unfinished(), progress.ownLevels(), progress.bests()]);
   const open = openLevels(levels.map((l) => l.id), cleared);
   const page = element('main', 'picture-list');
   const inner = element('div', 'page');
@@ -35,6 +36,8 @@ export async function createLevelList(levels: PackedLevel[], progress: Progress,
     card.disabled = !isOpen;
     card.classList.toggle('picture-done', cleared.has(level.id));
     card.append(thumbnail(level), element('strong', '', title), element('small', '', note));
+    const best = bests.get(level.id);
+    if (best !== undefined) card.append(element('small', '', `Best ${formatTime(best)}`));
     item.append(card);
     grid.append(item);
   };

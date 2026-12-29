@@ -5,8 +5,8 @@ Play it at https://annesther.github.io/minigames/
 
 ## Games
 
-- **Sugar Trail:** a picture is made of sugar cubes. Send boxes of colored ants to carry it away. Ants only take cubes of their own color, and only ones they can walk to. Stuck ants wait in a slot; when every slot is stuck, you lose. You can turn your own photo into a level; it is converted on your device, checked to be winnable, and never uploaded.
-- **Crystal Pictures:** a gem art kit. Every spot on the printed picture has a symbol that belongs to one bag of gems. Pour a bag into the tray, pick gems up with the waxed pen and hold them in place until they stick. Wrong gems stick too, until you lift them off with the tweezers. Tilting a phone slides the loose gems and moves the light. You can also turn your own photo into a kit; it is converted on your device and never uploaded.
+- **Sugar Trail:** a picture is made of sugar cubes. Send boxes of colored ants to carry it away. Ants only take cubes of their own color, and only ones they can walk to. Stuck ants wait in a slot; when every slot is stuck, you lose. You can turn your own photo into a level; it is converted on your device, checked to be winnable, and never uploaded. Your best time for each picture is kept.
+- **Crystal Pictures:** a gem art kit. Every spot on the printed picture has a symbol that belongs to one bag of gems. Pour a bag into the tray, pick gems up with the waxed pen and hold them in place until they stick. Wrong gems stick too, until you lift them off with the tweezers. Finishing earns up to three stars, for accuracy and time. Tilting a phone slides the loose gems and moves the light. You can also turn your own photo into a kit; it is converted on your device and never uploaded.
 
 ## Install
 

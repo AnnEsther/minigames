@@ -75,6 +75,7 @@ export class Workbench {
   private readonly palette: Color[];
   private readonly resizer: ResizeObserver;
   private readonly center = new Vector2();
+  private leaning: Pull = { x: 0, y: 0 };
   private zoom = 1;
   private fit = 50;
   private frame = 0;
@@ -277,11 +278,12 @@ export class Workbench {
   }
 
   /** Leans the whole table: gems in the tray slide and the light moves across everything. */
-  lean(pull: Pull): void {
-    const { pull: was } = this.tray;
+  lean(pull: Pull, tray: Pull): void {
+    const was = this.leaning;
     // Hands are never perfectly still; ignoring the tremble lets the screen rest.
-    if (Math.hypot(pull.x - was.x, pull.y - was.y) < 0.025) return;
-    this.tray.pull = pull;
+    if (Math.hypot(pull.x - was.x, pull.y - was.y, (tray.x - this.tray.pull.x) / 2, (tray.y - this.tray.pull.y) / 2) < 0.02) return;
+    this.leaning = pull;
+    this.tray.pull = tray;
     // Most people hold a phone tipped back a little, so that counts as level.
     this.tiltLight(pull.x * 2, (pull.y - 0.5) * 2);
   }

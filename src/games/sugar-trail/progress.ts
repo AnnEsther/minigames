@@ -10,6 +10,8 @@ export interface SavedGame {
   history: GameState[];
   undosLeft: number;
   extraUsed: boolean;
+  /** Seconds played. Missing in games saved before there was a clock. */
+  seconds?: number;
 }
 
 /** How many uncleared levels are open at once, so one hard level never blocks the rest. */
@@ -19,7 +21,17 @@ export class Progress {
   constructor(private readonly storage: Storage) {}
 
   cleared = async (): Promise<Set<string>> => new Set((await this.storage.list('cleared:')).keys());
-  markCleared = (id: string): Promise<void> => this.storage.set(`cleared:${id}`, true);
+  bests = (): Promise<Map<string, number>> => this.storage.list<number>('best:');
+
+  /** Returns the best time in seconds, now including this one. Without a time, the level only counts as cleared. */
+  async markCleared(id: string, seconds: number | null): Promise<number | null> {
+    await this.storage.set(`cleared:${id}`, true);
+    const before = await this.storage.get<number>(`best:${id}`);
+    if (seconds === null || (before !== undefined && before <= seconds)) return before ?? null;
+    await this.storage.set(`best:${id}`, seconds);
+    return seconds;
+  }
+
   unfinished = async (): Promise<Set<string>> => new Set((await this.storage.list('game:')).keys());
   save = (id: string, game: SavedGame): Promise<void> => this.storage.set(`game:${id}`, game);
   forget = (id: string): Promise<void> => this.storage.remove(`game:${id}`);
@@ -33,7 +45,7 @@ export class Progress {
   ownLevel = (id: string): Promise<PackedLevel | undefined> => this.storage.get<PackedLevel>(`mine:${id}`);
 
   async removeLevel(id: string): Promise<void> {
-    for (const kind of ['game', 'cleared', 'mine']) await this.storage.remove(`${kind}:${id}`);
+    for (const kind of ['game', 'cleared', 'best', 'mine']) await this.storage.remove(`${kind}:${id}`);
   }
 
   /** The saved game, unless the level has changed since. */

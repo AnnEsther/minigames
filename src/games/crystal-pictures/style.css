@@ -73,3 +73,15 @@
   .cp-tools { gap: .3rem; padding-inline: .4rem; }
   .cp-tools .button { padding: 0 .35rem; font-size: .82rem; }
 }
+
+/* How much wax is left on the pen, under the block of wax. */
+.cp-wax { position: absolute; right: 2.5%; bottom: .5rem; width: 14%; min-width: 3rem; color: #fff; font-size: .75rem; font-weight: 700; text-align: center; text-shadow: 0 1px 2px #1c1008, 0 0 2px #1c1008; pointer-events: none; }
+.cp-wax-level { display: block; height: .5rem; margin-top: .1rem; overflow: hidden; border-radius: 1rem; background: #1c1008a6; }
+.cp-wax-level span { display: block; height: 100%; border-radius: 1rem; background: #f58fb4; }
+.cp-wax-low { color: #ffd9e6; }
+.cp-wax-low .cp-wax-level { outline: 2px solid #ffd9e6; }
+
+.dialog .cp-stars { margin-top: .25rem; font-size: 2.6rem; line-height: 1.2; }
+.cp-result { display: grid; gap: .4rem; margin: .75rem 0 0; padding: 0; list-style: none; text-align: left; }
+.cp-result li { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; font-variant-numeric: tabular-nums; }
+.dialog h3 { margin: 1rem 0 0; font-size: 1.05rem; }

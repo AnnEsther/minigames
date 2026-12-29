@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Kit, SYMBOLS, UNMARKED, type Picture } from '../src/games/crystal-pictures/core/kit';
 import { gridFor, pickColors, shrink } from '../src/shared/pixelate';
-import { pullOnScreen } from '../src/games/crystal-pictures/core/tilt';
+import { best, score, starText, timeGoal } from '../src/games/crystal-pictures/core/score';
+import { pullOnScreen, TrayLean } from '../src/games/crystal-pictures/core/tilt';
+import { formatTime } from '../src/shared/clock';
 import { GROOVE_STEP, Tray, TRAY_HEIGHT, TRAY_WIDTH } from '../src/games/crystal-pictures/core/tray';
 import { pictures } from '../src/games/crystal-pictures/pictures';
 import { packGems, pictureRevision, unpackGems } from '../src/games/crystal-pictures/progress';
@@ -108,18 +110,29 @@ describe('tilting', () => {
     near(pullOnScreen(0, 30, 270), 0, 0.5);
   });
 
-  it('slides loose gems to the low side and lets them come to rest there', () => {
-    const middle = (tray: Tray) => tray.gems.reduce((a, g) => a + g.x, 0) / tray.gems.length;
-    for (const x of [0.5, -0.5]) {
-      const tray = new Tray(createRng(4));
+  it('slides gems across the tray however the phone is held', () => {
+    const middle = (tray: Tray, k: 'x' | 'y') => tray.gems.reduce((a, g) => a + g[k], 0) / tray.gems.length;
+    for (const held of [10, 45, 70]) {
+      const tray = new Tray(createRng(4)), lean = new TrayLean();
+      let time = 0, moving = false;
+      const hold = (beta: number, gamma: number, seconds: number) => {
+        for (let i = 0; i < seconds * 60; i++) {
+          tray.pull = lean.update(pullOnScreen(beta, gamma), (time += 1000 / 60));
+          moving = tray.step(1 / 60);
+        }
+      };
       tray.pour(40);
-      for (let i = 0; i < 300; i++) tray.step(1 / 60);
-      const before = middle(tray);
-      tray.pull = { x, y: 0.6 };
-      let steps = 0;
-      while (tray.step(1 / 60) && steps < 900) steps++;
-      expect((middle(tray) - before) * x).toBeGreaterThan(0.5);
-      expect(steps).toBeLessThan(600);
+      hold(held, 0, 4);
+      tray.shake();
+      hold(held, 20, 3);
+      expect(middle(tray, 'x'), `held at ${held}`).toBeGreaterThan(8);
+      hold(held, -20, 3);
+      expect(middle(tray, 'x'), `held at ${held}`).toBeLessThan(5);
+      // Tipping it further up rolls gems over the ridges to the bottom; held there, they come to rest.
+      hold(held + 20, 0, 2);
+      expect(middle(tray, 'y'), `held at ${held}`).toBeGreaterThan(4);
+      hold(held + 20, 0, 12);
+      expect(moving).toBe(false);
       for (const a of tray.gems) for (const b of tray.gems) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.8);
     }
   });
@@ -127,9 +140,30 @@ describe('tilting', () => {
   it('ignores a slight lean', () => {
     const tray = new Tray(createRng(1));
     tray.putBack(5, GROOVE_STEP / 2);
-    tray.pull = { x: 0.1, y: 0 };
+    tray.pull = { x: 0.09, y: 0.3 };
     for (let i = 0; i < 60; i++) tray.step(1 / 60);
     expect(tray.gems[0]!.x).toBeCloseTo(5);
+  });
+});
+
+describe('stars', () => {
+  it('gives one each for finishing, accuracy and time', () => {
+    expect(timeGoal(200)).toBe(600);
+    expect(score(200, 0, 600)).toEqual({ seconds: 600, accuracy: 100, stars: 3 });
+    expect(score(200, 1, 601)).toEqual({ seconds: 601, accuracy: 99, stars: 2 });
+    expect(score(200, 11, 10)).toMatchObject({ accuracy: 94, stars: 2 });
+    expect(score(200, 200, 9999)).toMatchObject({ accuracy: 50, stars: 1 });
+    expect([1, 2, 3].map(starText)).toEqual(['★☆☆', '★★☆', '★★★']);
+  });
+
+  it('keeps the best of every try', () => {
+    const slow = score(200, 0, 900), hasty = score(200, 90, 300);
+    expect(best(undefined, slow)).toEqual(slow);
+    expect(best(slow, hasty)).toEqual({ seconds: 300, accuracy: 100, stars: 2 });
+  });
+
+  it('shows times the usual way', () => {
+    expect([0, 9.9, 75, 3700].map(formatTime)).toEqual(['0:00', '0:09', '1:15', '1:01:40']);
   });
 });
 

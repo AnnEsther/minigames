@@ -1,3 +1,4 @@
+import { formatTime, PlayClock } from '../../shared/clock';
 import { button, element } from '../../shared/dom';
 import type { GameContext } from '../../shared/game';
 import { settings } from '../../shared/settings';
@@ -39,10 +40,18 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   let undosLeft = saved?.undosLeft ?? UNDOS;
   let extraUsed = saved?.extraUsed ?? false;
   let taps: number[] = [];
+  let deleted = false;
   let resultShown = false;
+  let started = history.length > 0;
+  /** A game begun before there was a clock can't set a record. */
+  let timed = !saved || saved.seconds !== undefined;
+  let best: Promise<number | null> = Promise.resolve(null);
 
   const root = element('div', 'game-root');
   const bar = element('header', 'game-bar');
+  const title = element('div', 'game-title');
+  const time = element('span', 'game-time');
+  title.append(element('h1', '', level.name), time);
   const hint = element('p', 'game-hint');
   hint.setAttribute('role', 'status');
   const status = element('p', 'sr-only');
@@ -50,7 +59,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   const dialog = element('dialog', 'dialog');
   const undo = button('', undoMove);
   const extra = button('+1 slot', useExtraSlot);
-  bar.append(button('Levels', () => context.go('')), element('h1', '', level.name), undo, extra, button('Menu', openMenu));
+  bar.append(button('Levels', () => context.go('')), title, undo, extra, button('Menu', openMenu));
   const queueButtons = Array.from({ length: QUEUE_COUNT }, (_, q) => button('', () => tap(q), 'st-queue'));
   root.append(bar, hint, ...queueButtons, status, dialog);
   host.replaceChildren(root);
@@ -64,6 +73,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`,
     })),
   });
+  const clock = new PlayClock(saved?.seconds ?? 0, () => started && state.status === 'playing', (s) => (time.textContent = formatTime(s)), save);
   stage.sync(state);
   const stopListening = settings.onChange((s) => stage.setOptions(s));
   window.addEventListener('keydown', onKey);
@@ -71,7 +81,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   function save(): void {
     if (state.status === 'won' || (!history.length && !extraUsed && undosLeft === UNDOS)) void progress.forget(level.id);
-    else void progress.save(level.id, { revision, state, history, undosLeft, extraUsed });
+    else void progress.save(level.id, { revision, state, history, undosLeft, extraUsed, ...(timed && { seconds: clock.seconds }) });
   }
 
   function changed(): void {
@@ -86,6 +96,9 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
     taps = [];
     undosLeft = UNDOS;
     extraUsed = false;
+    started = false;
+    timed = true;
+    clock.reset();
     stage.sync(state);
     changed();
   }
@@ -113,6 +126,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   function tap(queue: number): void {
     if (document.querySelector('dialog[open]')) return;
+    started = true;
     if (taps.length < QUEUE_COUNT) taps.push(queue);
     playTaps();
   }
@@ -130,11 +144,13 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       taps.shift();
       const result = dispatch(state, queue, slot)!;
       history = [...history, state].slice(-UNDOS);
+      // Read before the move ends the game and with it the clock.
+      const { seconds } = clock;
       state = result.state;
       sound.send();
       stage.play(queue, slot, result.trips);
       if (state.status === 'won') {
-        void progress.markCleared(level.id);
+        best = progress.markCleared(level.id, timed ? seconds : null);
         keepStorage();
       }
       changed();
@@ -143,7 +159,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
 
   function onProgress(): void {
     playTaps();
-    if (state.status !== 'playing' && !stage.busy && !resultShown) showResult();
+    if (state.status !== 'playing' && !stage.busy && !resultShown) void showResult();
   }
 
   function refresh(): void {
@@ -188,17 +204,24 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       button('Restart level', restart),
       button('Settings', context.openSettings),
       ...(options.own ? [button('Delete this picture', () => openDialog('Delete this picture?', `This removes ${level.name} from your levels. It can't be undone.`, [
-        button('Keep it', closeDialog), button('Delete it', () => void progress.removeLevel(level.id).then(() => context.go(''))),
+        button('Keep it', closeDialog), button('Delete it', () => {
+          deleted = true;
+          void progress.removeLevel(level.id).then(() => context.go(''));
+        }),
       ]))] : []),
       button('All levels', () => context.go('')),
     ]);
   }
 
-  function showResult(): void {
+  async function showResult(): Promise<void> {
     resultShown = true;
     if (state.status === 'won') {
       sound.win();
-      openDialog('All cleared!', next || options.own ? `You finished ${level.name}.` : `You finished ${level.name}, the last picture.`, [
+      const record = await best;
+      if (!root.isConnected || state.status !== 'won') return;
+      const { seconds } = clock;
+      const times = !timed || record === null ? '' : record < seconds ? ` Your time was ${formatTime(seconds)}; your best is ${formatTime(record)}.` : ` Your time was ${formatTime(seconds)}, your best so far.`;
+      openDialog('All cleared!', (next || options.own ? `You finished ${level.name}.` : `You finished ${level.name}, the last picture.`) + times, [
         ...(next ? [button('Next level', () => context.go(next))] : []),
         button('Play again', restart),
         button('All levels', () => context.go('')),
@@ -220,9 +243,14 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   }
 
   return {
-    pause: () => stage.pause(),
+    pause() {
+      if (state.status === 'playing') save();
+      stage.pause();
+    },
     resume: () => stage.resume(),
     close() {
+      if (state.status === 'playing' && !deleted) save();
+      clock.stop();
       window.removeEventListener('keydown', onKey);
       stopListening();
       stage.dispose();
