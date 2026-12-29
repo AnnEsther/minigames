@@ -1,3 +1,4 @@
+import { all, both, dots, frame, oval, pair, poly, rect, type Shape } from '../src/shared/shapes';
 import { EMPTY, type Picture } from '../src/games/sugar-trail/core/types';
 
 /*
@@ -10,25 +11,7 @@ const COLORS = {
   brown: '#a5683a', purple: '#8e5bd0', gray: '#9aa5b1',
 } as const;
 type ColorName = keyof typeof COLORS;
-type Shape = (x: number, y: number) => boolean;
 type Layer = [ColorName | 'clear', ...Shape[]];
-
-const all: Shape = () => true;
-const oval = (cx: number, cy: number, rx: number, ry = rx): Shape => (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-const rect = (x0: number, y0: number, x1: number, y1: number): Shape => (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-/** The same shape on both sides. */
-const pair = (s: Shape): Shape => (x, y) => s(Math.abs(x), y);
-const both = (a: Shape, b: Shape): Shape => (x, y) => a(x, y) && b(x, y);
-const poly = (...p: [number, number][]): Shape => (x, y) => {
-  let inside = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [xi, yi] = p[i]!, [xj, yj] = p[j]!;
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-};
-const frame = (from: number): Shape => (x, y) => Math.max(Math.abs(x), Math.abs(y)) > from;
-const dots = (...points: [number, number][]) => (r: number): Shape => (x, y) => points.some(([a, b]) => Math.hypot(x - a, y - b) <= r);
 
 const draw = (id: string, name: string, layers: Layer[]) => (size: number): Picture => {
   const used: ColorName[] = [];

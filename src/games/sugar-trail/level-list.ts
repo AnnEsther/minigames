@@ -20,17 +20,17 @@ function thumbnail(level: PackedLevel): HTMLCanvasElement {
 export async function createLevelList(levels: PackedLevel[], progress: Progress, context: GameContext): Promise<HTMLElement> {
   const [cleared, unfinished] = await Promise.all([progress.cleared(), progress.unfinished()]);
   const open = openLevels(levels.map((l) => l.id), cleared);
-  const page = element('main', 'st-list');
+  const page = element('main', 'picture-list');
   const inner = element('div', 'page');
   const top = element('header', 'page-top');
   top.append(button('Home', context.exit), element('h1', '', 'Sugar Trail'), button('Settings', context.openSettings));
-  const grid = element('ol', 'st-grid');
+  const grid = element('ol', 'picture-grid');
   levels.forEach((level, i) => {
     const item = element('li');
-    const card = button('', () => context.go(level.id), 'st-card');
+    const card = button('', () => context.go(level.id), 'picture-card');
     const note = !open.has(level.id) ? 'Locked' : unfinished.has(level.id) ? 'In progress' : cleared.has(level.id) ? 'Cleared' : '';
     card.disabled = !open.has(level.id);
-    card.classList.toggle('st-cleared', cleared.has(level.id));
+    card.classList.toggle('picture-done', cleared.has(level.id));
     card.append(thumbnail(level), element('strong', '', `${i + 1}. ${level.name}`), element('small', '', note));
     item.append(card);
     grid.append(item);

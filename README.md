@@ -6,6 +6,7 @@ Play it at https://annesther.github.io/minigames/
 ## Games
 
 - **Sugar Trail:** a picture is made of sugar cubes. Send boxes of colored ants to carry it away. Ants only take cubes of their own color, and only ones they can walk to. Stuck ants wait in a slot; when every slot is stuck, you lose.
+- **Crystal Pictures:** a gem art kit. Every spot on the printed picture has a symbol that belongs to one bag of gems. Pour a bag into the tray, pick gems up with the waxed pen and press them on. Wrong gems stick too, until you lift them off with the tweezers.
 
 ## Install
 

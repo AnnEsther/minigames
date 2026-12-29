@@ -39,11 +39,11 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   let taps: number[] = [];
   let resultShown = false;
 
-  const root = element('div', 'st-root');
-  const bar = element('header', 'st-bar');
-  const hint = element('p', 'st-hint');
+  const root = element('div', 'game-root');
+  const bar = element('header', 'game-bar');
+  const hint = element('p', 'game-hint');
   hint.setAttribute('role', 'status');
-  const status = element('p', 'st-sr');
+  const status = element('p', 'sr-only');
   status.setAttribute('role', 'status');
   const dialog = element('dialog', 'dialog');
   const undo = button('', undoMove);

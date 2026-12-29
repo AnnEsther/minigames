@@ -15,4 +15,10 @@ export const games: GameEntry[] = [
     tagline: 'Send the right ants to clear the sugar picture',
     load: async () => (await import('./sugar-trail')).game,
   },
+  {
+    id: 'crystal-pictures',
+    title: 'Crystal Pictures',
+    tagline: 'Pick up tiny gems with a pen and press them onto a printed picture',
+    load: async () => (await import('./crystal-pictures')).game,
+  },
 ];

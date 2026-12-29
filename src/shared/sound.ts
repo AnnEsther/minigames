@@ -21,6 +21,26 @@ function tone(frequency: number, delay: number, length: number, volume: number, 
   oscillator.stop(start + length);
 }
 
+/** A short burst of filtered noise: a click, a rattle or a rustle. */
+function noise(frequency: number, delay: number, length: number, volume: number): void {
+  if (!settings.value.sound) return;
+  audio ??= new AudioContext();
+  if (audio.state === 'suspended') void audio.resume();
+  const start = audio.currentTime + delay;
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 2;
+  const source = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const gain = audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'bandpass';
+  filter.frequency.value = frequency;
+  gain.gain.value = volume;
+  source.connect(filter).connect(gain).connect(audio.destination);
+  source.start(start);
+}
+
 /** Small synthesized sounds, so there are no audio files to download or license. */
 export const sound = {
   send: () => tone(260, 0, 0.12, 0.16, 'triangle', 420),
@@ -32,4 +52,14 @@ export const sound = {
   },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.3, 0.13, 'triangle')),
   lose: () => [330, 277, 220].forEach((f, i) => tone(f, i * 0.16, 0.3, 0.12, 'triangle')),
+  pick: () => noise(5200, 0, 0.03, 0.35),
+  press() {
+    noise(2600, 0, 0.035, 0.5);
+    tone(190, 0, 0.05, 0.08, 'sine', 120);
+  },
+  rattle(count: number) {
+    for (let i = 0; i < Math.min(26, count); i++) noise(3500 + Math.random() * 4000, Math.random() * 0.45, 0.025, 0.22);
+  },
+  wax: () => noise(500, 0, 0.12, 0.5),
+  peel: () => noise(1800, 0, 0.9, 0.3),
 };
