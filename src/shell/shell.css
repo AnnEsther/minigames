@@ -70,3 +70,11 @@ h1, h2, p { margin: 0; }
 .setting span { flex: 1; font-weight: 700; }
 .setting small { display: block; font-weight: 400; }
 .setting input { width: 1.5rem; height: 1.5rem; accent-color: var(--leaf); }
+
+.update-note {
+  position: fixed; z-index: 5; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); translate: -50%;
+  display: flex; align-items: center; gap: .9rem; padding: .6rem .6rem .6rem 1.1rem; border-radius: .9rem; white-space: nowrap;
+  background: var(--petal); color: var(--bark); font-weight: 700; box-shadow: 0 4px 18px #1f2f1699;
+}
+.update-note .button { background: var(--leaf); color: #fff; box-shadow: 0 2px 0 var(--leaf-deep); }
+body:has(.st-root) .update-note { display: none; }

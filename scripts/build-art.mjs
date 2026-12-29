@@ -1,5 +1,6 @@
-// Draws the leaf and dandelion artwork used behind the menus: node scripts/build-art.mjs
+// Draws the leaf and dandelion artwork behind the menus, and the app icons: node scripts/build-art.mjs
 import { writeFileSync } from 'node:fs';
+import { Resvg } from '@resvg/resvg-js';
 
 let seed = 11;
 const random = () => {
@@ -74,3 +75,29 @@ writeFileSync('src/shell/art/branch.svg', svg(420, 380, branch));
 let tuft = '';
 for (let i = -4; i <= 4; i++) tuft += `M20 22L${n(20 + Math.sin(i * 0.33) * 18)} ${n(22 - Math.cos(i * 0.33) * 18)}`;
 writeFileSync('src/shell/art/seed.svg', svg(40, 40, `<path d="${tuft}" stroke="#fff" stroke-width="1.6"/><path d="M20 22V35" stroke="#fff" stroke-width="1.2"/><path d="M20 34v4" stroke="#8a6a3c" stroke-width="3"/>`));
+
+/** The app icon: one bold dandelion, readable at small sizes. Everything important stays in the middle 80%. */
+function icon(cornerRadius) {
+  let hairs = '', tufts = '';
+  for (const [count, d, offset] of [[18, 128, 0], [12, 84, 0.26], [6, 42, 0]]) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + offset;
+      const x = 256 + Math.cos(a) * d, y = 208 + Math.sin(a) * d;
+      hairs += `M256 208L${n(x)} ${n(y)}`;
+      for (const turn of [-0.75, 0, 0.75]) tufts += `M${n(x)} ${n(y)}l${n(Math.cos(a + turn) * 22)} ${n(Math.sin(a + turn) * 22)}`;
+    }
+  }
+  const leaves = [[-1, 150, -128, '#7f9f58'], [1, 150, 128, '#7f9f58'], [-1, 185, -62, '#94b06a'], [1, 185, 62, '#94b06a']]
+    .map(([, length, lean, color]) => dandelionLeaf(256 + lean * 0.35, 512, length, lean, color)).join('');
+  return svg(512, 512, `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#668a4c"/><stop offset="1" stop-color="#324a26"/></linearGradient></defs>`
+    + `<rect width="512" height="512" rx="${cornerRadius}" fill="url(#g)"/><path d="M256 208Q262 360 250 512" stroke="#b6cb88" stroke-width="13"/>${leaves}`
+    + `<circle cx="256" cy="208" r="146" fill="#fff" opacity=".2"/><path d="${hairs}" stroke="#fff" stroke-width="4" opacity=".75"/>`
+    + `<path d="${tufts}" stroke="#fff" stroke-width="8"/><circle cx="256" cy="208" r="20" fill="#b59a68"/>`);
+}
+const png = (name, source, width) => writeFileSync(`public/${name}.png`, new Resvg(source, { fitTo: { mode: 'width', value: width } }).render().asPng());
+const rounded = icon(110), square = icon(0);
+writeFileSync('public/icon.svg', rounded);
+png('icon-192', rounded, 192);
+png('icon-512', rounded, 512);
+png('icon-maskable-512', square, 512);
+png('apple-touch-icon', square, 180);

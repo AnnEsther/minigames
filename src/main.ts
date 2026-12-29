@@ -7,6 +7,7 @@ import type { RunningGame } from './shared/game';
 import { settings } from './shared/settings';
 import { openStorage } from './shared/storage';
 import { installMeadow } from './shell/meadow';
+import { watchForUpdates } from './shell/updates';
 import { openSettings } from './shell/settings-dialog';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -73,7 +74,7 @@ function showProblem(): void {
   const page = element('main', 'page');
   page.append(
     element('h1', '', "This game couldn't start"),
-    element('p', '', 'It needs 3D graphics (WebGL), which may be turned off in this browser.'),
+    element('p', '', 'Check your connection and try again. It also needs 3D graphics (WebGL), which may be turned off in this browser.'),
     button('Back to Game Box', () => goTo('')),
   );
   app.replaceChildren(page);
@@ -85,5 +86,6 @@ window.addEventListener('hashchange', () => void route());
 const font = document.fonts.load('700 16px "Averia Serif Libre"').catch(() => []);
 void Promise.all([settings.load(), font]).then(() => {
   installMeadow();
+  watchForUpdates();
   return route();
 });
