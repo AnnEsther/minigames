@@ -30,11 +30,25 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # While the Pages source is "Deploy from a branch", GitHub also publishes the raw files on every push.
+      # Going second makes the finished app the one that stays. With the source set to "GitHub Actions" this ends at once.
+      - name: Let GitHub's own branch publish finish first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 60); do
+            left=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=50" \
+              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length')
+            if [ "$left" = 0 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "GitHub's branch publish is still running, so it may replace this one."
       - id: deployment
         uses: actions/deploy-pages@v5
