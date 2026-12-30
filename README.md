@@ -1,6 +1,6 @@
 # minigames
 
-**Game Box** is an installable web app for small puzzle games that also work offline.
+**Game Box** is an installable web app for small games that also work offline.
 Play it at https://annesther.github.io/minigames/
 
 ## Games
@@ -8,6 +8,7 @@ Play it at https://annesther.github.io/minigames/
 - **Sugar Trail:** a picture is made of sugar cubes. Send boxes of colored ants to carry it away. Ants only take cubes of their own color, and only ones they can walk to. Stuck ants wait in a slot; when every slot is stuck, you lose. You can turn your own photo into a level; it is converted on your device, checked to be winnable, and never uploaded. Your best time for each picture is kept.
 - **Crystal Pictures:** a gem art kit. Every spot on the printed picture has a symbol that belongs to one bag of gems. Pour a bag into the tray, pick gems up with the waxed pen and hold them in place until they stick. Wrong gems stick too, until you lift them off with the tweezers. Finishing earns up to three stars, for accuracy and time. Tilting a phone slides the loose gems and moves the light. You can save the picture as a looping GIF with a lamp travelling around it. You can also turn your own photo into a kit; it is converted on your device and never uploaded.
 - **Jigsaw Table:** pieces fall onto a table in a real 3D heap. Dig them out, sort them into six numbered drawers, and put them in the frame. Matching pieces lock together with a little tune, and a piece in its right place stays there. Choose from 12 to 1,000 pieces, use one of the painted pictures or your own photo, and beat your best time.
+- **The World Falls Asleep:** a small painted woodland world to rest in when you want to sleep but can't. Put out lanterns, close curtains and tuck in animals, look at forgotten things, or lie in a boat on a lake. It grows darker, slower and quieter until only sound is left, and then that fades too. There are no points, timers or goals. It is a place to rest, not a treatment. See the [design notes](docs/the-world-falls-asleep.md).
 
 ## Install
 

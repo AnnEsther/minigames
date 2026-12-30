@@ -27,4 +27,10 @@ export const games: GameEntry[] = [
     tagline: 'Dig pieces out of the pile and put the picture together',
     load: async () => (await import('./jigsaw')).game,
   },
+  {
+    id: 'world-asleep',
+    title: 'The World Falls Asleep',
+    tagline: 'A small woodland world to rest in when sleep is far away',
+    load: async () => (await import('./world-asleep')).game,
+  },
 ];

@@ -1,0 +1,82 @@
+/* Always night here, whatever the rest of the app is set to. */
+.wa-root {
+  color-scheme: dark; background: #070914; color: #d8cdb8; touch-action: none; --glow: 1;
+  --paper: #1b1d30; --ink: #d8cdb8; --key: #2b2d44; --paper-shade: #0d0f1d; --soft: #2b2d44; --soft-shade: #10121f; --leaf: #5b5340; --leaf-deep: #2b271e; --bark-soft: #2c2a38; --shroud: #04050cd9; --petal: #d8cdb8;
+}
+.wa-root button, .wa-root label { -webkit-tap-highlight-color: transparent; }
+.wa-root :focus-visible { outline: 2px solid #c79a62; outline-offset: 3px; box-shadow: none; }
+.wa-root [hidden] { display: none !important; }
+.wa-root > canvas { width: 100%; height: 100%; }
+.wa-veil { position: absolute; inset: 0; background: #04050c; touch-action: none; }
+.wa-root .button.primary { background: var(--leaf); color: #f0e4cc; box-shadow: 0 2px 0 var(--leaf-deep); }
+
+.wa-corner { position: absolute; z-index: 2; inset: auto 0 0; display: flex; justify-content: space-between; padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); pointer-events: none; opacity: var(--glow); transition: opacity 1.6s; }
+.wa-corner .button { min-height: 3rem; padding: 0 1.1rem; border-radius: 1.5rem; background: #1b1d30b3; color: #c9bfae; box-shadow: none; font-weight: 400; pointer-events: auto; }
+/* Controls melt away when nobody needs them. They stay where they were for anyone who can't see the screen. */
+.wa-still .wa-corner:not(:focus-within), .wa-still .wa-offer:not(:focus) { opacity: 0; }
+.wa-dark .wa-corner { display: none; }
+.wa-root:has(.wa-door:not([hidden])) .wa-corner { opacity: 1; }
+
+.wa-words {
+  position: absolute; z-index: 1; inset: 27% 0 auto; margin: 0 auto; max-width: 23rem; padding: 0 1.5rem;
+  color: #d8cdb8; font-size: 1.15rem; line-height: 1.5; text-align: center; text-shadow: 0 0 10px #04050c, 0 0 22px #04050c, 0 1px 3px #04050c; pointer-events: none; opacity: 0; transition: opacity 2.4s;
+}
+/* In the museum the words lie on the plinth, under the thing they name. */
+.wa-museum .wa-words { top: 70%; }
+.wa-words.wa-seen { opacity: var(--glow); }
+.wa-dark .wa-words { visibility: hidden; }
+.wa-offer { position: absolute; z-index: 2; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); translate: -50%; min-height: 3rem; border-radius: 1.5rem; background: #3a3344; color: #e0d3ba; box-shadow: none; font-weight: 400; opacity: var(--glow); transition: opacity 1.6s; }
+.wa-next { position: absolute; z-index: 2; top: 1rem; left: 50%; translate: -50%; }
+.wa-next:not(:focus-visible) { width: 1px; min-height: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+
+.wa-door {
+  position: absolute; z-index: 1; inset: 0; display: grid; align-content: start; justify-items: center; gap: .9rem; overflow-y: auto; touch-action: pan-y;
+  padding: max(11vh, calc(env(safe-area-inset-top) + 1.5rem)) 1.5rem calc(env(safe-area-inset-bottom) + 6rem); text-align: center;
+  background: linear-gradient(#080a1abf, #080a1a26 45%, #080a1a00 60%, #080a1ab3); animation: wa-in 2.5s both;
+}
+.wa-door h1 { max-width: 9em; color: #e2d6bd; font-size: clamp(2.1rem, 9vw, 3.4rem); line-height: 1.12; text-shadow: 0 2px 18px #04050c; }
+.wa-door h2 { margin-bottom: .4rem; outline: 0; box-shadow: none !important; font-size: 1.35rem; text-shadow: 0 1px 8px #04050c; }
+.wa-door p { max-width: 19rem; font-size: 1.05rem; line-height: 1.5; text-shadow: 0 1px 6px #04050c, 0 0 14px #04050c; }
+.wa-door > .button { min-width: 15rem; min-height: 3.25rem; border-radius: 1.6rem; font-size: 1.05rem; font-weight: 400; }
+.wa-door:not(.wa-asking) > .primary { margin-top: auto; }
+.wa-door:not(.wa-asking) { align-content: stretch; grid-template-rows: auto auto 1fr auto; }
+.wa-door:not(.wa-asking) > .primary { align-self: end; }
+.wa-asking { align-content: center; background: #080a1ac7; padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
+.wa-answers { display: grid; gap: .6rem; width: min(22rem, 100%); }
+.wa-answers .button { min-height: 3.25rem; border-radius: 1rem; background: #2b2d44e0; font-size: 1.05rem; font-weight: 400; white-space: normal; }
+.wa-asking > .button { background: none; box-shadow: none; color: #b9b0a2; }
+.wa-voice { display: flex; align-items: center; gap: .7rem; min-height: 3rem; cursor: pointer; }
+.wa-voice input { width: 1.4rem; height: 1.4rem; accent-color: #8c7a54; }
+@keyframes wa-in { from { opacity: 0; } }
+
+.wa-rest { position: absolute; z-index: 3; inset: 0; display: grid; align-content: center; justify-items: center; gap: .8rem; padding: 1.5rem; pointer-events: none; animation: wa-in 1.2s both; }
+.wa-rest p { max-width: 21rem; margin-bottom: .6rem; color: #98907f; line-height: 1.55; text-align: center; }
+.wa-rest .button { min-width: 13rem; min-height: 3.25rem; border-radius: 1.6rem; background: #131524; color: #98907f; box-shadow: none; font-weight: 400; pointer-events: auto; }
+
+.wa-sheet { filter: brightness(calc(.55 + .45 * var(--glow))); max-height: calc(100dvh - 1.5rem); overflow-y: auto; touch-action: pan-y; }
+.wa-sheet::backdrop { background: #04050cb3; }
+.wa-sheet .wa-wide { width: 100%; min-height: 3rem; margin-top: 1rem; }
+.wa-sheet .setting, .wa-range, .wa-choice { text-align: left; }
+.wa-sheet .setting input { accent-color: #8c7a54; }
+.wa-places { display: flex; gap: .5rem; margin: .8rem 0; }
+.wa-places .button { flex: 1; min-height: 3rem; padding: 0 .3rem; }
+.wa-range { display: flex; align-items: center; gap: 1rem; min-height: 3rem; font-weight: 700; }
+.wa-range span { flex: 0 0 6rem; }
+/* Browsers draw the empty part of a slider in white, far too bright for here. */
+.wa-range input { flex: 1; min-width: 0; height: 2.75rem; margin: 0; appearance: none; background: linear-gradient(#45475f 0 0) center / 100% 4px no-repeat; cursor: pointer; }
+.wa-range input::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; background: #a08c60; }
+.wa-range input::-moz-range-thumb { width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; background: #a08c60; }
+.wa-choice { display: grid; gap: .3rem; padding: .5rem 0; font-weight: 700; }
+.wa-choice select { min-height: 2.75rem; padding: 0 .7rem; border: 1px solid #45475f; border-radius: .6rem; background: #12142380; color: inherit; font: inherit; font-weight: 400; }
+.wa-small { font-size: .88rem; line-height: 1.5; opacity: .8; }
+
+/* A phone on its side has little height. */
+@media (max-height: 30rem) {
+  .wa-door:not(.wa-asking) { padding-top: 1.2rem; padding-bottom: 1rem; gap: .5rem; }
+  .wa-door h1 { max-width: none; font-size: 2rem; }
+  .wa-answers { grid-template-columns: 1fr 1fr; width: min(40rem, 100%); }
+  .wa-asking { gap: .5rem; padding-bottom: 4rem; }
+  .wa-rest { grid-auto-flow: row; }
+}
+@media (prefers-reduced-motion: reduce) { .wa-door, .wa-rest { animation: none; } }
+.calm :is(.wa-door, .wa-rest) { animation: none; }

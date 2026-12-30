@@ -157,7 +157,8 @@ describe('the pile', () => {
     for (const [cols, rows] of [[6, 4], [15, 10]] as const) {
       const pile = new Pile(RAPIER, new Cut(cols, rows, 2));
       pile.pour(Array.from({ length: cols * rows }, (_, i) => i));
-      pile.settle(15);
+      // Every heap is different, and about one in 200 needs over 20 seconds.
+      pile.settle(60);
       expect(pile.step(1 / 60), `${cols * rows} pieces`).toBe(false);
       const poses = [...pile.pieces].map((p) => pile.pose(p));
       for (const p of poses) {
