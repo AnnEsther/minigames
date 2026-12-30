@@ -7,6 +7,8 @@ import { formatTime } from '../src/shared/clock';
 import { GROOVE_STEP, Tray, TRAY_HEIGHT, TRAY_WIDTH } from '../src/games/crystal-pictures/core/tray';
 import { pictures } from '../src/games/crystal-pictures/pictures';
 import { packGems, pictureRevision, unpackGems } from '../src/games/crystal-pictures/progress';
+import { GifMaker } from '../src/games/crystal-pictures/gif/encode';
+import { lampAt } from '../src/games/crystal-pictures/gif/lamp';
 import { createRng } from '../src/shared/rng';
 
 const small: Picture = {
@@ -214,5 +216,33 @@ describe('the pictures', () => {
       expect(c.hex).toMatch(/^#[0-9a-f]{6}$/);
       expect(p.cells.filter((x) => x === i).length, c.name).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('the shimmer GIF', () => {
+  it('takes the lamp to each corner in turn and back to the start', () => {
+    const at = [0, 0.25, 0.5, 0.75, 1].map((s) => lampAt(s)).map(({ x, y }) => `${x},${y}`);
+    expect(at).toEqual(['-1,-1', '1,-1', '1,1', '-1,1', '-1,-1']);
+    for (let i = 0; i < 48; i++) {
+      const a = lampAt(i / 48), b = lampAt((i + 1) / 48);
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.25);
+      // Always along an edge, never across the middle.
+      expect(Math.max(Math.abs(a.x), Math.abs(a.y))).toBe(1);
+    }
+  });
+
+  it('writes an endlessly looping file and leaves out what did not change', () => {
+    const frame = (red: number) => Uint8ClampedArray.from({ length: 64 * 64 * 4 }, (_, i) => (i % 4 === 3 ? 255 : i % 4 ? (i * 7) % 256 : red));
+    const sizeWith = (reds: number[]) => {
+      const maker = new GifMaker(64, 64, 80, frame(10));
+      reds.forEach((r) => maker.add(frame(r)));
+      return maker.finish();
+    };
+    const one = sizeWith([10]), three = sizeWith([10, 10, 10]);
+    const text = String.fromCharCode(...three);
+    expect(text.startsWith('GIF89a')).toBe(true);
+    expect(text).toContain('NETSCAPE2.0');
+    expect(text.split('\x21\xf9\x04').length - 1).toBe(3);
+    expect((three.length - one.length) / 2).toBeLessThan(200);
   });
 });

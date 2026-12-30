@@ -11,6 +11,7 @@ import { pullOnScreen, TrayLean } from './core/tilt';
 import { Tray } from './core/tray';
 import { packGems, pictureRevision, unpackGems, type Progress, type SavedKit } from './progress';
 import { Workbench } from './render/workbench';
+import { openShimmer } from './shimmer';
 
 /** Gems one dab of wax can pick up before the pen stops gripping. */
 const WAX = 45;
@@ -93,6 +94,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   host.replaceChildren(root);
 
   const bench = new Workbench(root, boardArea, trayArea, kit, tray, () => settings.value.calm, !peeled);
+  const stopFollowing = settings.follow((s) => bench.setDark(s.dark));
   // A kit begun before there was a clock is counted as if it went at the pace of the goal.
   const clock = new PlayClock(saved?.seconds ?? timeGoal(kit.placed), () => peeled && !finished && color >= 0, (s) => (time.textContent = formatTime(s)), saveSoon);
   if (color >= 0 && !finished) fillTray();
@@ -358,7 +360,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       const record = await recorded;
       if (!root.isConnected || !finished) return;
       openDialog('Finished!', resultView(result, record), [
-        button('Admire it', () => dialog.close()), button('All kits', () => context.go('')),
+        button('Admire it', () => dialog.close()), button('Make a shimmer GIF', shimmer), button('All kits', () => context.go('')),
       ]);
     }, settings.value.calm ? 300 : 3800);
   }
@@ -579,6 +581,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
         element('h3', '', 'Stars'),
         element('p', '', `One for finishing, one for an accuracy of ${ACCURACY_GOAL}% or better, and one for finishing within ${formatTime(timeGoal(kit.total))}. Every gem stuck on the wrong symbol lowers your accuracy, even if you replace it. The clock stops while the menu is open or you take a break.`),
       ], [button('Got it', () => dialog.close())])),
+      ...(kit.placed ? [button('Make a shimmer GIF', shimmer)] : []),
       button('Settings', context.openSettings),
       button('Start this picture over', () => openDialog('Start over?', `This takes all ${kit.placed} gems off ${picture.name} and sets the clock back to zero. It can't be undone. Your best result stays.`, [
         button('Keep my gems', () => dialog.close()), button('Take them off', startOver),
@@ -588,6 +591,11 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       ]))] : []),
       button('All kits', () => context.go('')),
     ]);
+  }
+
+  function shimmer(): void {
+    dialog.close();
+    openShimmer(root, bench, picture.name);
   }
 
   async function deletePicture(): Promise<void> {
@@ -620,6 +628,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       clearTimeout(hintTimer);
       cancelHold();
       stopSensors();
+      stopFollowing();
       bench.dispose();
       root.remove();
       if (!deleted && (saveTimer || (peeled && !finished))) await saveNow();

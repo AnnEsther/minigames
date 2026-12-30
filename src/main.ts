@@ -7,6 +7,7 @@ import type { RunningGame } from './shared/game';
 import { settings } from './shared/settings';
 import { openStorage } from './shared/storage';
 import { installMeadow } from './shell/meadow';
+import { installTheme } from './shell/theme';
 import { watchForUpdates } from './shell/updates';
 import { openSettings } from './shell/settings-dialog';
 
@@ -85,6 +86,7 @@ window.addEventListener('hashchange', () => void route());
 // Box numbers are painted once, so their font has to be ready first. A missing font must not stop the app.
 const font = document.fonts.load('700 16px "Averia Serif Libre"').catch(() => []);
 void Promise.all([settings.load(), font]).then(() => {
+  installTheme();
   installMeadow();
   watchForUpdates();
   return route();

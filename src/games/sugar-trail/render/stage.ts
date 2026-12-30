@@ -43,6 +43,9 @@ interface Ant {
   phase: 'boxed' | 'out' | 'home';
 }
 
+/** The empty places for boxes, by day and by night. */
+const PAD = '#7d5a37', PAD_NIGHT = '#4a3726';
+
 export interface QueueRect { left: number; top: number; width: number; height: number }
 
 export interface StageOptions {
@@ -50,6 +53,8 @@ export interface StageOptions {
   symbols: boolean;
   /** Skip decorative movement. */
   calm: boolean;
+  /** Show the garden at night. */
+  dark: boolean;
 }
 
 export interface StageEvents {
@@ -103,7 +108,6 @@ export class Stage {
 
     this.cell = BOARD / (Math.max(level.w, level.h) + 2);
     this.colors = level.palette.map((c) => new Color(c));
-    this.scene.background = new Color('#4f6f3c');
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -128,6 +132,7 @@ export class Stage {
       this.scene.add(mesh);
     }
 
+    this.setDark(options.dark);
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
   }
@@ -135,8 +140,17 @@ export class Stage {
   setOptions(options: StageOptions): void {
     this.options = options;
     this.glyphs.visible = options.symbols;
+    this.setDark(options.dark);
     for (const view of this.boxes.values()) view.model.setCount(view.inside, options.symbols);
     this.wake();
+  }
+
+  /** Only the surroundings darken; the cubes, ants and lids keep the colors the game is about. */
+  private setDark(dark: boolean): void {
+    this.scene.background = new Color(dark ? '#17211a' : '#4f6f3c');
+    this.garden.setDark(dark);
+    for (const pad of this.slotPads) pad.material.color.set(dark ? PAD_NIGHT : PAD);
+    this.crate.wood.color.set(dark ? '#a39a98' : '#ffffff');
   }
 
   /** Jump straight to a state, dropping any animation. Used at the start and after undo. */
@@ -171,7 +185,7 @@ export class Stage {
   setSlotCount(count: number): void {
     this.slotCount = count;
     while (this.slotPads.length < count) {
-      const pad = new Mesh(this.crate.crate, new MeshStandardMaterial({ color: '#7d5a37', roughness: 1 }));
+      const pad = new Mesh(this.crate.crate, new MeshStandardMaterial({ color: this.options.dark ? PAD_NIGHT : PAD, roughness: 1 }));
       pad.receiveShadow = true;
       this.slotPads.push(pad);
       this.scene.add(pad);

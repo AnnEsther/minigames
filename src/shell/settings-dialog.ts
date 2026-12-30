@@ -3,6 +3,7 @@ import { settings, type Settings } from '../shared/settings';
 
 const OPTIONS: [keyof Settings, string, string][] = [
   ['sound', 'Sound', ''],
+  ['dark', 'Dark mode', 'Easier on the eyes at night'],
   ['symbols', 'Color symbols', 'Adds a shape for each color'],
   ['calm', 'Less motion', 'Turns off decorative movement'],
 ];

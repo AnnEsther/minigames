@@ -1,11 +1,20 @@
 :root {
   --meadow: #4f6f3c; --meadow-deep: #324a26; --leaf: #46692f; --leaf-deep: #2c451c;
-  --bark: #3a2616; --bark-soft: #6b4a2b; --petal: #fdfcf5; --petal-shade: #cfc6ac;
+  --bark: #3a2616; --bark-soft: #6b4a2b; --petal: #fdfcf5;
+  /* Surfaces with writing on them. --petal is for writing on dark wood, by day and by night. */
+  --paper: #fdfcf5; --paper-shade: #cfc6ac; --ink: #3a2616; --mount: #fdfcf5; --field: #fff;
+  --soft: #e3ebd0; --soft-shade: #b3c291; --locked: #a9b98b; --edge: #94683a; --done: #27471a; --gold: #a35f00; --track: #d9dcc6; --fresh: #46692f; --key: #fdfcf5; --shroud: #22351a99;
+}
+.dark {
+  color-scheme: dark;
+  --meadow: #24352a; --meadow-deep: #101913; --leaf: #4d7336; --leaf-deep: #2a4319; --bark-soft: #4a3320;
+  --paper: #2b2620; --paper-shade: #14110d; --ink: #f1ead9; --mount: #bdb7a6; --field: #1d1915;
+  --soft: #3d4433; --soft-shade: #22271b; --locked: #2f382a; --edge: #1d130a; --done: #b5d98c; --gold: #f2bd55; --track: #4a4a3c; --fresh: #a9d17c; --dash: #b39572; --drawer: #3a2819; --key: #54483a; --shroud: #0009;
 }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
 body {
-  background: var(--meadow); color: var(--bark);
+  background: var(--meadow); color: var(--ink);
   font-family: "Averia Serif Libre", Georgia, serif;
   overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
 }
@@ -13,7 +22,7 @@ h1, h2, p { margin: 0; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px var(--bark); }
 
 /* The meadow behind every menu. */
-.meadow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(#668a4c, var(--meadow) 45%, var(--meadow-deep)); }
+.meadow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(var(--meadow-light, #668a4c), var(--meadow) 45%, var(--meadow-deep)); }
 .meadow::before, .meadow::after { content: ""; position: absolute; top: 0; width: min(46vw, 24rem); aspect-ratio: 420 / 380; background: url(./art/branch.svg) 0 0 / contain no-repeat; }
 .meadow::before { left: 0; }
 .meadow::after { right: 0; scale: -1 1; }
@@ -26,6 +35,9 @@ h1, h2, p { margin: 0; }
   75% { transform: translate(84vw, -9vh) rotate(16deg); }
   100% { transform: translate(112vw, -3vh) rotate(-12deg); }
 }
+.dark .meadow { --meadow-light: #2c4038; }
+.dark .meadow::before, .dark .meadow::after, .dark .meadow-flowers { filter: brightness(.5) saturate(.8); }
+.dark .seed { opacity: .5; }
 .calm .seed, body:has(.game-root) .meadow { display: none; }
 
 .page {
@@ -43,28 +55,28 @@ h1, h2, p { margin: 0; }
 .home-list { display: grid; gap: 1rem; }
 .home-card {
   display: grid; gap: .25rem; padding: 1.4rem 1.25rem; border-radius: .8rem;
-  background: var(--pale-wood) 0 0 / 24rem; color: inherit; text-decoration: none; box-shadow: 0 3px 0 #94683a, 0 8px 18px #1f2f1666;
+  background: var(--pale-wood) 0 0 / 24rem; color: inherit; text-decoration: none; box-shadow: 0 3px 0 var(--edge), 0 8px 18px #1f2f1666;
 }
 .home-card strong { font-size: 1.4rem; }
 
 .button {
   min-height: 2.75rem; padding: 0 .8rem; border: 0; border-radius: .7rem; white-space: nowrap;
-  background: var(--petal); color: var(--bark); font: inherit; font-size: .95rem; font-weight: 700;
-  cursor: pointer; box-shadow: 0 2px 0 var(--petal-shade);
+  background: var(--key); color: var(--ink); font: inherit; font-size: .95rem; font-weight: 700;
+  cursor: pointer; box-shadow: 0 2px 0 var(--paper-shade);
 }
-.button:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--petal-shade); }
+.button:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--paper-shade); }
 .button:disabled { opacity: .55; cursor: default; }
 
 .dialog {
   width: min(22rem, 90vw); padding: 1.5rem; border: .6rem solid var(--bark-soft); border-radius: 1rem;
-  background: var(--petal); color: inherit; text-align: center;
+  background: var(--paper); color: inherit; text-align: center;
 }
-.dialog::backdrop { background: #22351a99; }
+.dialog::backdrop { background: var(--shroud); }
 .dialog p { margin-top: .5rem; }
 .dialog .actions { display: grid; gap: .6rem; margin-top: 1.25rem; }
-.dialog .button { width: 100%; background: #e3ebd0; box-shadow: 0 2px 0 #b3c291; }
+.dialog .button { width: 100%; background: var(--soft); box-shadow: 0 2px 0 var(--soft-shade); }
 .dialog .button.primary { background: var(--leaf); color: #fff; box-shadow: 0 2px 0 var(--leaf-deep); }
-.dialog :focus-visible { outline-color: var(--bark); box-shadow: none; }
+.dialog :focus-visible { outline-color: var(--ink); box-shadow: none; }
 .settings { margin: 1rem 0 1.25rem; text-align: left; }
 .setting { display: flex; align-items: center; gap: 1rem; min-height: 3.25rem; cursor: pointer; }
 .setting span { flex: 1; font-weight: 700; }
@@ -74,7 +86,7 @@ h1, h2, p { margin: 0; }
 .update-note {
   position: fixed; z-index: 5; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); translate: -50%;
   display: flex; align-items: center; gap: .9rem; padding: .6rem .6rem .6rem 1.1rem; border-radius: .9rem; white-space: nowrap;
-  background: var(--petal); color: var(--bark); font-weight: 700; box-shadow: 0 4px 18px #1f2f1699;
+  background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 4px 18px #1f2f1699;
 }
 .update-note .button { background: var(--leaf); color: #fff; box-shadow: 0 2px 0 var(--leaf-deep); }
 body:has(.game-root) .update-note { display: none; }
@@ -89,11 +101,11 @@ body:has(.game-root) .update-note { display: none; }
 }
 .game-title { flex: 1; min-width: 0; line-height: 1.2; }
 .game-time { font-size: .85rem; font-variant-numeric: tabular-nums; }
-.stars { color: #a35f00; letter-spacing: .08em; }
+.stars { color: var(--gold); letter-spacing: .08em; }
 .game-bar h1 { text-shadow: 0 1px 2px #1c1008; min-width: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-hint {
   position: absolute; z-index: 2; top: calc(max(.6rem, env(safe-area-inset-top)) + 3.6rem); left: 50%; translate: -50%;
-  width: min(26rem, 92vw); padding: .6rem .9rem; border-radius: .75rem; background: var(--petal); color: var(--bark); box-shadow: 0 3px 10px #1f2f1666;
+  width: min(26rem, 92vw); padding: .6rem .9rem; border-radius: .75rem; background: var(--paper); color: var(--ink); box-shadow: 0 3px 10px #1f2f1666;
   font-size: .95rem; text-align: center; pointer-events: none;
 }
 .game-hint:empty { display: none; }
@@ -103,12 +115,12 @@ body:has(.game-root) .update-note { display: none; }
 .picture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .9rem; margin: 0; padding: 0; list-style: none; }
 .picture-card {
   display: grid; justify-items: center; align-content: start; gap: .3rem; width: 100%; height: 100%; padding: .8rem;
-  border: 0; border-radius: .8rem; background: var(--pale-wood) 0 0 / 18rem; color: inherit; font: inherit; cursor: pointer; box-shadow: 0 3px 0 #94683a, 0 6px 12px #1f2f1659;
+  border: 0; border-radius: .8rem; background: var(--pale-wood) 0 0 / 18rem; color: inherit; font: inherit; cursor: pointer; box-shadow: 0 3px 0 var(--edge), 0 6px 12px #1f2f1659;
 }
-.picture-card canvas { width: 100%; aspect-ratio: 1; padding: .5rem; border-radius: .5rem; background: var(--petal); image-rendering: pixelated; object-fit: contain; margin-bottom: .3rem; }
+.picture-card canvas { width: 100%; aspect-ratio: 1; padding: .5rem; border-radius: .5rem; background: var(--mount); image-rendering: pixelated; object-fit: contain; margin-bottom: .3rem; }
 .picture-card small { min-height: 1.2em; }
-.picture-card.picture-done small { color: #27471a; font-weight: 700; }
-.picture-card:disabled { cursor: default; background: #a9b98b; box-shadow: none; }
+.picture-card.picture-done small { color: var(--done); font-weight: 700; }
+.picture-card:disabled { cursor: default; background: var(--locked); box-shadow: none; }
 .picture-card:disabled canvas { opacity: .35; filter: grayscale(1); }
 
 @media (max-width: 30rem) {
@@ -118,13 +130,14 @@ body:has(.game-root) .update-note { display: none; }
 }
 
 /* Levels made from the player's own photos */
-.photo-plus { display: grid; place-items: center; width: 100%; aspect-ratio: 1; margin-bottom: .3rem; border: 3px dashed #7c5836; border-radius: .5rem; font-size: 3.5rem; line-height: 1; }
+.photo-plus { display: grid; place-items: center; width: 100%; aspect-ratio: 1; margin-bottom: .3rem; border: 3px dashed var(--dash, #7c5836); border-radius: .5rem; font-size: 3.5rem; line-height: 1; }
 .photo-dialog { max-height: calc(100dvh - 1.5rem); overflow-y: auto; }
 .photo-dialog canvas { display: block; width: 100%; max-height: 38dvh; margin-top: .75rem; object-fit: contain; image-rendering: pixelated; }
+.dark .photo-dialog canvas { background: var(--mount); }
 .photo-dialog .photo-total { text-align: center; font-weight: 700; }
 .photo-dialog .photo-private { font-size: .9rem; }
 .photo-slider { display: grid; gap: .25rem; margin-top: .75rem; font-weight: 700; }
 .photo-slider span { display: flex; justify-content: space-between; }
 .photo-slider output { font-variant-numeric: tabular-nums; }
 .photo-slider input { width: 100%; height: 2rem; margin: 0; accent-color: var(--leaf); }
-.photo-name { width: 100%; min-height: 2.75rem; margin-top: .75rem; padding: 0 .75rem; border: 2px solid #b3c291; border-radius: .6rem; background: #fff; color: var(--bark); font: inherit; }
+.photo-name { width: 100%; min-height: 2.75rem; margin-top: .75rem; padding: 0 .75rem; border: 2px solid var(--soft-shade); border-radius: .6rem; background: var(--field); color: var(--ink); font: inherit; }

@@ -12,9 +12,9 @@
 }
 .cp-bag {
   flex: none; display: grid; justify-items: center; gap: .1rem; min-width: 3rem; padding: .3rem .35rem .2rem; border: 0; border-radius: .6rem;
-  background: #ffffffd9; color: var(--bark); font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer;
+  background: var(--key); color: var(--ink); opacity: .9; font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer;
 }
-.cp-bag[aria-pressed="true"] { background: #fff; outline: 3px solid #a9d17c; }
+.cp-bag[aria-pressed="true"] { opacity: 1; outline: 3px solid #a9d17c; }
 .cp-gem {
   display: grid; place-items: center; width: 2.1rem; aspect-ratio: 1; border-radius: 50%; color: #2b1c12; font-size: .95rem;
   background: radial-gradient(circle, #ffffffd9 0 42%, #0000 43%), repeating-conic-gradient(#ffffff59 0 22.5deg, #00000026 0 45deg), var(--gem);
@@ -55,11 +55,11 @@
 @property --fill { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .cp-hold {
   position: absolute; z-index: 3; display: grid; place-items: center; width: 5rem; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
-  background: var(--petal); box-shadow: 0 3px 12px #1c100899; pointer-events: none; animation: cp-show .12s var(--delay) both;
+  background: var(--paper); box-shadow: 0 3px 12px #1c100899; pointer-events: none; animation: cp-show .12s var(--delay) both;
 }
 .cp-hold > * { grid-area: 1 / 1; }
 .cp-fill {
-  width: 100%; height: 100%; border-radius: 50%; background: conic-gradient(var(--leaf) var(--fill), #d9dcc6 0);
+  width: 100%; height: 100%; border-radius: 50%; background: conic-gradient(var(--fresh) var(--fill), var(--track) 0);
   mask: radial-gradient(closest-side, #0000 80%, #000 82%); animation: cp-fill var(--time) var(--delay) linear both;
 }
 .cp-chips { display: flex; gap: .1rem; }
@@ -84,4 +84,8 @@
 .dialog .cp-stars { margin-top: .25rem; font-size: 2.6rem; line-height: 1.2; }
 .cp-result { display: grid; gap: .4rem; margin: .75rem 0 0; padding: 0; list-style: none; text-align: left; }
 .cp-result li { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; font-variant-numeric: tabular-nums; }
+/* The moving picture to keep. */
+.cp-shimmer { display: grid; place-items: center; margin-top: .75rem; }
+.cp-shimmer img { max-width: 100%; max-height: 48dvh; border-radius: .5rem; }
+.cp-shimmer progress { width: 100%; height: 1rem; accent-color: var(--fresh); }
 .dialog h3 { margin: 1rem 0 0; font-size: 1.05rem; }

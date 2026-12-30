@@ -99,11 +99,12 @@ export class Garden {
   readonly group = new Group();
   private readonly flowers = new InstancedMesh(dandelionGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: 2, emissive: '#ffffff', emissiveIntensity: 0.12 }), FLOWERS);
   private readonly leaves = new InstancedMesh(leafGeometry(), new MeshStandardMaterial({ roughness: 0.8, side: 2 }), LEAVES);
+  private readonly ground: Mesh<BufferGeometry, MeshStandardMaterial>;
   private readonly pictureBoard: Mesh<BufferGeometry, MeshStandardMaterial>;
   private readonly boxBoard: Mesh<BufferGeometry, MeshStandardMaterial>;
 
   constructor(wood: WoodStyle) {
-    const ground = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }));
+    const ground = this.ground = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }));
     ground.position.y = GROUND;
     const plank = new BoxGeometry(1, -GROUND, 1).translate(0, GROUND / 2, 0);
     const material = woodMaterial(wood);
@@ -122,6 +123,13 @@ export class Garden {
     this.boxBoard.scale.set(last.x - first.x + 2.1, 1, last.z - first.z + 2);
     this.boxBoard.position.set((first.x + last.x) / 2, 0, (first.z + last.z) / 2);
     this.plant(layout);
+  }
+
+  setDark(dark: boolean): void {
+    this.ground.material.color.set(dark ? '#4c5f6b' : '#ffffff');
+    this.pictureBoard.material.color.set(dark ? '#6f6864' : '#ffffff');
+    this.leaves.material.color.set(dark ? '#5d7078' : '#ffffff');
+    this.flowers.material.color.set(dark ? '#7f8c9c' : '#ffffff');
   }
 
   dispose(): void {

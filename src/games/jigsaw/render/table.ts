@@ -49,6 +49,8 @@ export class Table {
   private frame = 0;
   private last = 0;
   private paused = false;
+  /** What the pieces lie on. */
+  private readonly under: MeshStandardMaterial[];
   private standsOut: ((piece: number) => boolean) | null = null;
 
   constructor(
@@ -75,6 +77,7 @@ export class Table {
     const top = new Mesh(new PlaneGeometry(420, 420).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: wood, roughness: 0.85 }));
     top.receiveShadow = true;
     this.mat = this.matModel();
+    this.under = [top, this.mat, this.mat.children[0] as Mesh].map((m) => m.material as MeshStandardMaterial);
 
     const shapes = Array.from({ length: cut.count }, (_, i) => pieceGeometry(cut, i));
     const corners = shapes.reduce((sum, g) => sum + g.getAttribute('position').count, 0);
@@ -101,6 +104,13 @@ export class Table {
     this.scene.add(top, this.mat, this.pieces, this.sun, this.sun.target, new AmbientLight('#ffffff', 0.75), new HemisphereLight('#fffaf0', '#a98a63', 0.9));
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(area);
+  }
+
+  setDark(dark: boolean): void {
+    this.under[0]!.color.set(dark ? '#5f5752' : '#ffffff');
+    this.under[1]!.color.set(dark ? '#20291f' : '#415541');
+    this.under[2]!.color.set(dark ? '#75807c' : '#ffffff');
+    this.wake();
   }
 
   // Where things are

@@ -96,6 +96,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
   const clock = new PlayClock(saved.seconds, () => !finished, (s) => (time.textContent = formatTime(s)), saveSoon);
   fillPile();
   refresh();
+  const stopFollowing = settings.follow((s) => table.setDark(s.dark));
   if (finished) cabinet.tabs.hidden = true;
   else if (!puzzle.groups.size) say('Sort pieces into the numbered drawers, or drag them straight to the frame. A piece locks when it is in the right place.', true);
 
@@ -485,6 +486,7 @@ export function openPlayScreen(host: HTMLElement, context: GameContext, progress
       const saving = deleted ? null : saveNow();
       clearTimeout(saveTimer);
       clock.stop();
+      stopFollowing();
       table.dispose();
       pile.dispose();
       root.remove();

@@ -1,12 +1,13 @@
 import {
-  AmbientLight, BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene,
+  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, PointLight, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Material, type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createRng } from '../../../shared/rng';
 import { DARK_WOOD, drawWood, TABLE_WOOD } from '../../../shared/wood';
 import type { Kit } from '../core/kit';
+import { lampAt } from '../gif/lamp';
 import { GROOVES, GROOVE_STEP, TRAY_HEIGHT, TRAY_WIDTH, type Tray } from '../core/tray';
 import type { Pull } from '../core/tilt';
 import { filmMesh, GEM_RADIUS, gemGeometry, gemMaterial, KEY_HEIGHT, lampRoom, MARGIN, printPicture } from './materials';
@@ -21,6 +22,10 @@ const WAX_SPACE = 3.4;
 const WAX_X = TRAY_WIDTH / 2 + 2.1;
 /** At full zoom about this many spots fit across the picture's longer side. */
 const CLOSEST = 12;
+
+const MOST_GLINTS = 150;
+/** Paper left around the picture in the moving picture, in spots. */
+const EDGE = 0.6;
 
 export interface Point { x: number; y: number }
 
@@ -67,10 +72,14 @@ export class Workbench {
   /** See-through gems where the held ones would go. */
   private readonly ghosts: InstancedMesh;
   private readonly ghostPaint: MeshStandardMaterial;
+  /** Surfaces that are dimmed in the dark, with their colors by day and by night. */
+  private readonly dimmed: [MeshStandardMaterial, string, string][] = [];
   private readonly suns: DirectionalLight[] = [];
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly peel = { value: 0 };
   private readonly film: Mesh;
+  private readonly paper: Mesh<PlaneGeometry, MeshStandardMaterial | MeshBasicMaterial>;
+  private filmPaper: MeshBasicMaterial | null = null;
   private readonly pen = new Group();
   private readonly tweezers = new Group();
   private readonly waxTips: Mesh[] = [];
@@ -125,6 +134,7 @@ export class Workbench {
     boardTable.position.y = -0.6;
     const trayTable = top();
     trayTable.position.y = -0.5;
+    for (const t of [boardTable, trayTable]) this.dimmed.push([t.material as MeshStandardMaterial, '#ffffff', '#5f5752']);
 
     // The picture: printed canvas on a stiff card.
     const wide = picture.w + MARGIN * 2, tall = picture.h + MARGIN + KEY_HEIGHT;
@@ -132,8 +142,9 @@ export class Workbench {
     this.textures.push(print);
     const card = new Mesh(new BoxGeometry(wide, 0.5, tall), new MeshStandardMaterial({ color: '#efe9da', roughness: 0.9 }));
     card.position.set(0, -0.27, (KEY_HEIGHT - MARGIN) / 2);
-    const paper = new Mesh(new PlaneGeometry(wide, tall).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: print, roughness: 0.45 }));
+    const paper = this.paper = new Mesh(new PlaneGeometry(wide, tall).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map: print, roughness: 0.45 }));
     paper.position.z = card.position.z;
+    this.dimmed.push([card.material, '#efe9da', '#8d877b'], [paper.material as MeshStandardMaterial, '#ffffff', '#a09b92']);
     const shadow = new Mesh(new PlaneGeometry(wide + 0.5, tall + 0.5).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#1c0f05', transparent: true, opacity: 0.35 }));
     shadow.position.set(0.35, -0.58, card.position.z + 0.45);
     this.film = filmMesh(wide, tall, this.peel);
@@ -174,6 +185,11 @@ export class Workbench {
     this.resizer.observe(host);
     this.resizer.observe(boardArea);
     this.resizer.observe(trayArea);
+  }
+
+  setDark(dark: boolean): void {
+    for (const [paint, day, night] of this.dimmed) paint.color.set(dark ? night : day);
+    this.wake();
   }
 
   // Where things are
@@ -323,6 +339,92 @@ export class Workbench {
     if (!this.calm()) this.animate(5200, (t) => this.lightGoal.set(Math.sin(t * 9) * 1.6, Math.cos(t * 7) * 1.2));
   }
 
+  /** Size in pixels of the frames that `shimmerFrame` draws, as near to `longest` as this screen allows. */
+  shimmerSize(longest: number): { width: number; height: number } {
+    const { w, h } = this.kit.picture;
+    const canvas = this.renderer.domElement;
+    const unit = Math.min(longest / (Math.max(w, h) + EDGE * 2), canvas.width / (w + EDGE * 2), canvas.height / (h + EDGE * 2));
+    return { width: Math.floor((w + EDGE * 2) * unit), height: Math.floor((h + EDGE * 2) * unit) };
+  }
+
+  /**
+   * The picture from straight above, lit by one lamp after `share` (0 to 1) of its round. Returns its pixels, top row first.
+   * It is drawn on the visible canvas, which then gets its usual view back before the browser shows it.
+   */
+  shimmerFrame({ width, height }: { width: number; height: number }, share: number): Uint8ClampedArray<ArrayBuffer> {
+    const { w, h } = this.kit.picture;
+    const across = w / 2 + EDGE, down = h / 2 + EDGE, size = Math.max(w, h);
+    const lamp = lampAt(share);
+    const camera = new OrthographicCamera(-across, across, down, -down, 1, 100);
+    camera.position.y = 50;
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    const [sun, room] = this.boardScene.children.filter((o) => o instanceof DirectionalLight || o instanceof AmbientLight) as [DirectionalLight, AmbientLight];
+    const glow = new PointLight('#fff0d0', size * size * 1.5);
+    glow.position.set(lamp.x * w * 0.5, size * 0.3, lamp.y * h * 0.5);
+    const extras = [this.film, this.glow, this.ghosts, this.ring];
+    const before = { sun: sun.intensity, room: room.intensity, seen: extras.map((o) => o.visible), turn: this.gemPaint.envMapRotation.clone(), paper: this.paper.material };
+    sun.intensity = 0.2;
+    room.intensity = 0.55;
+    extras.forEach((o) => (o.visible = false));
+    // A GIF has few colors. Evenly lit paper needs none of them for shading, which leaves them all to the gems.
+    this.paper.material = this.filmPaper ??= new MeshBasicMaterial({ map: before.paper.map, color: '#d8d2ca' });
+    this.gemPaint.envMapRotation.set(lamp.y * 1.1, 0, -lamp.x * 1.1);
+    const glints = this.glintMesh(share, glow.position);
+    this.boardScene.add(glow, glints);
+
+    const ratio = this.renderer.getPixelRatio();
+    this.renderer.setViewport(0, 0, width / ratio, height / ratio);
+    this.renderer.setScissor(0, 0, width / ratio, height / ratio);
+    this.renderer.clear();
+    this.renderer.render(this.boardScene, camera);
+    const upsideDown = new Uint8Array(width * height * 4);
+    const gl = this.renderer.getContext();
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, upsideDown);
+
+    this.boardScene.remove(glow, glints);
+    glow.dispose();
+    glints.geometry.dispose();
+    glints.material.dispose();
+    glints.dispose();
+    sun.intensity = before.sun;
+    room.intensity = before.room;
+    extras.forEach((o, i) => (o.visible = before.seen[i]!));
+    this.paper.material = before.paper;
+    this.gemPaint.envMapRotation.copy(before.turn);
+    this.draw();
+
+    const pixels = new Uint8ClampedArray(upsideDown.length);
+    for (let y = 0; y < height; y++) pixels.set(upsideDown.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+    return pixels;
+  }
+
+  /** Little stars that flash on gems near the lamp. Each gem flashes at its own moments, which repeat every round. */
+  private glintMesh(share: number, lamp: Vector3): InstancedMesh<BufferGeometry, MeshBasicMaterial> {
+    const { w, h } = this.kit.picture;
+    const size = Math.max(w, h);
+    const placed = this.kit.gems.flatMap((g, i) => (g ? [i] : []));
+    const random = createRng(9);
+    const count = Math.min(MOST_GLINTS, Math.ceil(placed.length / 3));
+    const star = new BufferGeometry();
+    const thin = 0.07;
+    star.setAttribute('position', new BufferAttribute(new Float32Array([
+      -1, 0, 0, 0, 0, thin, 0, 0, -thin, 1, 0, 0, 0, 0, -thin, 0, 0, thin,
+      0, 0, -1, -thin, 0, 0, thin, 0, 0, 0, 0, 1, thin, 0, 0, -thin, 0, 0,
+    ]), 3));
+    const mesh = new InstancedMesh(star, new MeshBasicMaterial({ color: '#fffdf2', side: DoubleSide, depthTest: false }), count);
+    mesh.renderOrder = 5;
+    mesh.frustumCulled = false;
+    for (let i = 0; i < count; i++) {
+      const at = this.spotPosition(placed[Math.floor(((i + random()) / count) * placed.length)]!);
+      const near = Math.exp(-(((at.x - lamp.x) ** 2 + (at.z - lamp.z) ** 2) / (size * 0.5) ** 2));
+      const flash = Math.max(0, Math.cos((share * 3 + random()) * Math.PI * 2)) ** 10;
+      const reach = near * flash * Math.max(1.3, size / 18);
+      mesh.setMatrixAt(i, reach < 0.25 ? HIDDEN : new Matrix4().makeScale(reach, 1, reach).setPosition(at.setY(1)));
+    }
+    return mesh;
+  }
+
   wake(forMs = 0): void {
     this.busyUntil = Math.max(this.busyUntil, performance.now() + forMs);
     if (this.frame || this.paused) return;
@@ -352,6 +454,7 @@ export class Workbench {
         if (o instanceof InstancedMesh) o.dispose();
       });
     }
+    this.filmPaper?.dispose();
     this.textures.forEach((t) => t.dispose());
     this.room.dispose();
     this.renderer.dispose();
@@ -581,6 +684,7 @@ export class Workbench {
     const group = new Group();
     const plastic = new MeshStandardMaterial({ color: '#f7f4ec', roughness: 0.35 });
     const shade = new MeshStandardMaterial({ color: '#d9d3c4', roughness: 0.5 });
+    this.dimmed.push([plastic, '#f7f4ec', '#77736c'], [shade, '#d9d3c4', '#5f5b54']);
     const floor = new Mesh(new BoxGeometry(TRAY_WIDTH + 0.4, 0.3, TRAY_HEIGHT + 0.4), plastic);
     floor.position.y = -0.15;
     group.add(floor);

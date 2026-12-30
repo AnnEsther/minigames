@@ -10,6 +10,9 @@ export interface WoodStyle {
 export const PALE_WOOD: WoodStyle = { planks: 4, tone: [34, 48, 73], seed: 3 };
 export const TABLE_WOOD: WoodStyle = { planks: 7, tone: [32, 42, 66], seed: 8 };
 export const DARK_WOOD: WoodStyle = { planks: 3, tone: [27, 40, 40], seed: 5 };
+/** The same planks by night, dark enough for light writing. */
+const PALE_WOOD_NIGHT: WoodStyle = { ...PALE_WOOD, tone: [27, 26, 23] };
+const DARK_WOOD_NIGHT: WoodStyle = { ...DARK_WOOD, tone: [25, 30, 15] };
 
 /** Paints horizontal wooden planks. The menus and the 3D boards use the same painting. */
 export function drawWood(size: number, { planks, tone: [h, s, l], seed }: WoodStyle): HTMLCanvasElement {
@@ -49,8 +52,8 @@ export function drawWood(size: number, { planks, tone: [h, s, l], seed }: WoodSt
 }
 
 /** Makes the wood available to stylesheets as --pale-wood and --dark-wood. */
-export function installWood(): void {
+export function installWood(dark: boolean): void {
   const style = document.documentElement.style;
-  style.setProperty('--pale-wood', `url(${drawWood(512, PALE_WOOD).toDataURL()})`);
-  style.setProperty('--dark-wood', `url(${drawWood(512, DARK_WOOD).toDataURL()})`);
+  style.setProperty('--pale-wood', `url(${drawWood(512, dark ? PALE_WOOD_NIGHT : PALE_WOOD).toDataURL()})`);
+  style.setProperty('--dark-wood', `url(${drawWood(512, dark ? DARK_WOOD_NIGHT : DARK_WOOD).toDataURL()})`);
 }
